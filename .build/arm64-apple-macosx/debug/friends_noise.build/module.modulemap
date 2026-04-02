@@ -1,0 +1,4 @@
+module friends_noise {
+    header "/Users/mcan/friends-noise/.build/arm64-apple-macosx/debug/friends_noise.build/friends-noise-Swift.h"
+    requires objc
+}

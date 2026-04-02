@@ -1,0 +1,7 @@
+version: "Apple Swift version 5.10 (swiftlang-5.10.0.13 clang-1500.3.9.4)"
+options: "458c62732e5843a9ecacd22b3dc82a3b"
+build_time: [1775149709, 412225000]
+inputs:
+  "/Users/mcan/friends-noise/friends-noise/Sources/Views/ContentView.swift": [1775149707, 55605124]
+  "/Users/mcan/friends-noise/friends-noise/Sources/friends_noiseApp.swift": [1775149686, 99565791]
+  "/Users/mcan/friends-noise/.build/arm64-apple-macosx/debug/friends_noise.build/DerivedSources/resource_bundle_accessor.swift": [1775149637, 699071999]
