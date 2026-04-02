@@ -7,9 +7,12 @@ import SwiftUI
 
 @main
 struct friends_noiseApp: App {
+    @StateObject private var soundStore = SoundStore()
+    
     var body: some Scene {
         WindowGroup {
             ContentView()
+                .environmentObject(soundStore)
         }
     }
 }

@@ -4,8 +4,7 @@ import PackageDescription
 let package = Package(
     name: "friends-noise",
     platforms: [
-        .iOS(.v16),
-        .macOS(.v13)
+        .iOS(.v16)
     ],
     products: [
         .library(
@@ -23,6 +22,13 @@ let package = Package(
             resources: [
                 .process("Resources")
             ]
+        ),
+        .testTarget(
+            name: "friends-noise-tests",
+            dependencies: ["friends-noise"],
+            path: "friends-noise",
+            exclude: [],
+            sources: ["Tests"]
         ),
     ]
 )

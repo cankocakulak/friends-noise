@@ -2,23 +2,606 @@
 //  ContentView.swift
 //  friends-noise
 //
+//  Main content view with recording and sound grid
+//
 
 import SwiftUI
 
-@available(iOS 16.0, macOS 13.0, *)
+/// Tab selection enum
+enum TabSelection: Hashable {
+    case all
+    case favorites
+    case recent
+}
+
 struct ContentView: View {
+    @EnvironmentObject var soundStore: SoundStore
+    @StateObject private var audioRecorder = AudioRecorder()
+    @StateObject private var audioPlayer = AudioPlayer()
+    @StateObject private var shareHelper = ShareHelper()
+    
+    @State private var isShowingOverlay = false
+    @State private var isProcessingRecording = false
+    @State private var toastMessage: String?
+    @State private var showToast = false
+    @State private var selectedTab: TabSelection = .all
+    
+    // Grid layout
+    private let columns = [
+        GridItem(.flexible(), spacing: 12),
+        GridItem(.flexible(), spacing: 12),
+        GridItem(.flexible(), spacing: 12)
+    ]
+    
+    var body: some View {
+        ZStack {
+            // Main content with tab bar
+            VStack(spacing: 0) {
+                // Tab content
+                tabContent
+                    .frame(maxHeight: .infinity)
+                
+                // Tab bar
+                tabBar
+            }
+            
+            // Recording overlay
+            if audioRecorder.state.isRecording || isShowingOverlay {
+                RecordingOverlayView(audioRecorder: audioRecorder)
+                    .transition(.opacity.animation(.easeInOut(duration: 0.2)))
+            }
+            
+            // Processing overlay
+            if isProcessingRecording {
+                processingOverlay
+                    .transition(.opacity.animation(.easeInOut(duration: 0.2)))
+            }
+            
+            // Toast
+            if showToast, let message = toastMessage {
+                ToastView(message: message, isShowing: $showToast)
+                    .transition(.move(edge: .top).combined(with: .opacity))
+            }
+        }
+        .animation(.easeInOut(duration: 0.2), value: audioRecorder.state.isRecording)
+        .animation(.easeInOut(duration: 0.2), value: isProcessingRecording)
+        .onReceive(NotificationCenter.default.publisher(for: .showToast)) { notification in
+            if let message = notification.userInfo?["message"] as? String {
+                showToast(message: message)
+            }
+        }
+        .onChange(of: audioRecorder.state) { newState in
+            handleRecordingStateChange(newState)
+        }
+        .sheet(isPresented: $shareHelper.isPresentingShareSheet) {
+            if let url = shareHelper.shareURL {
+                ShareSheet(
+                    items: [url],
+                    excludedActivityTypes: [
+                        .addToReadingList,
+                        .assignToContact,
+                        .print
+                    ]
+                )
+            }
+        }
+    }
+    
+    // MARK: - Subviews
+    
+    /// Content based on selected tab
+    private var tabContent: some View {
+        ZStack {
+            switch selectedTab {
+            case .all:
+                allSoundsView
+                    .transition(.asymmetric(
+                        insertion: .move(edge: selectedTab == .favorites ? .leading : .trailing)
+                            .combined(with: .opacity),
+                        removal: .move(edge: selectedTab == .favorites ? .trailing : .leading)
+                            .combined(with: .opacity)
+                    ))
+            case .favorites:
+                favoritesView
+                    .transition(.asymmetric(
+                        insertion: .move(edge: .trailing).combined(with: .opacity),
+                        removal: .move(edge: .leading).combined(with: .opacity)
+                    ))
+            case .recent:
+                recentView
+                    .transition(.asymmetric(
+                        insertion: .move(edge: .trailing).combined(with: .opacity),
+                        removal: .move(edge: .trailing).combined(with: .opacity)
+                    ))
+            }
+        }
+        .animation(.easeInOut(duration: 0.2), value: selectedTab)
+    }
+    
+    /// Tab bar with 3 tabs
+    private var tabBar: some View {
+        HStack(spacing: 0) {
+            TabBarButton(
+                title: "Tümü",
+                icon: "square.grid.2x2",
+                isSelected: selectedTab == .all
+            ) {
+                withAnimation(.easeInOut(duration: 0.2)) {
+                    selectedTab = .all
+                }
+            }
+            
+            TabBarButton(
+                title: "Favoriler",
+                icon: "heart",
+                isSelected: selectedTab == .favorites
+            ) {
+                withAnimation(.easeInOut(duration: 0.2)) {
+                    selectedTab = .favorites
+                }
+            }
+            
+            TabBarButton(
+                title: "Son Kullanılanlar",
+                icon: "clock",
+                isSelected: selectedTab == .recent
+            ) {
+                withAnimation(.easeInOut(duration: 0.2)) {
+                    selectedTab = .recent
+                }
+            }
+        }
+        .padding(.horizontal, 8)
+        .padding(.vertical, 8)
+        .background(Color(.systemBackground))
+        .overlay(
+            Rectangle()
+                .frame(height: 0.5)
+                .foregroundColor(Color(.separator)),
+            alignment: .top
+        )
+    }
+    
+    private var allSoundsView: some View {
+        VStack(spacing: 0) {
+            // Header
+            headerView
+            
+            // Sound grid
+            soundGridView(sounds: soundStore.allSounds)
+        }
+    }
+    
+    private var favoritesView: some View {
+        VStack(spacing: 0) {
+            // Header
+            HStack {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("Favoriler")
+                        .font(.system(size: 28, weight: .bold))
+                    
+                    Text("\(soundStore.favoriteSounds.count) ses")
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                }
+                
+                Spacer()
+            }
+            .padding(.horizontal, 20)
+            .padding(.top, 16)
+            .padding(.bottom, 12)
+            
+            if soundStore.favoriteSounds.isEmpty {
+                // Empty state
+                emptyFavoritesView
+            } else {
+                // Favorites grid
+                ScrollView {
+                    LazyVGrid(columns: columns, spacing: 12) {
+                        ForEach(soundStore.favoriteSounds) { sound in
+                            SoundButtonView(
+                                sound: sound,
+                                isPlaying: audioPlayer.currentlyPlayingSoundId == sound.id,
+                                onTap: { playSound(sound) },
+                                onShare: { shareSound(sound) },
+                                onDelete: { deleteSound(sound) },
+                                onToggleFavorite: { toggleFavorite(sound) }
+                            )
+                            .id(sound.id)
+                        }
+                    }
+                    .padding(.horizontal, 16)
+                    .padding(.vertical, 12)
+                    .animation(.spring(response: 0.3, dampingFraction: 0.7), value: soundStore.favoriteSounds.count)
+                }
+            }
+        }
+    }
+    
+    private var emptyFavoritesView: some View {
+        VStack(spacing: 16) {
+            Spacer()
+            
+            Image(systemName: "heart.slash")
+                .font(.system(size: 64))
+                .foregroundColor(.secondary)
+            
+            Text("Henüz favorin yok 💔")
+                .font(.title3)
+                .foregroundColor(.secondary)
+                .multilineTextAlignment(.center)
+            
+            Text("Sesleri favorilere eklemek için kalp ikonuna dokun")
+                .font(.subheadline)
+                .foregroundColor(.secondary)
+                .multilineTextAlignment(.center)
+                .padding(.horizontal, 32)
+            
+            Spacer()
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+    
+    private var recentView: some View {
+        VStack(spacing: 0) {
+            // Header
+            HStack {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("Son Kullanılanlar")
+                        .font(.system(size: 28, weight: .bold))
+                    
+                    let recentCount = RecentSoundsManager.shared.resolvedSounds(from: soundStore).count
+                    Text("\(recentCount) ses")
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                }
+                
+                Spacer()
+            }
+            .padding(.horizontal, 20)
+            .padding(.top, 16)
+            .padding(.bottom, 12)
+            
+            let recentSounds = RecentSoundsManager.shared.resolvedSounds(from: soundStore)
+            
+            if recentSounds.isEmpty {
+                // Empty state
+                emptyRecentView
+            } else {
+                // Recent sounds grid
+                ScrollView {
+                    LazyVGrid(columns: columns, spacing: 12) {
+                        ForEach(recentSounds) { sound in
+                            SoundButtonView(
+                                sound: sound,
+                                isPlaying: audioPlayer.currentlyPlayingSoundId == sound.id,
+                                onTap: { playSound(sound) },
+                                onShare: { shareSound(sound) },
+                                onDelete: { deleteSound(sound) },
+                                onToggleFavorite: { toggleFavorite(sound) }
+                            )
+                            .id(sound.id)
+                        }
+                    }
+                    .padding(.horizontal, 16)
+                    .padding(.vertical, 12)
+                    .animation(.spring(response: 0.3, dampingFraction: 0.7), value: recentSounds.count)
+                }
+            }
+        }
+    }
+    
+    private var emptyRecentView: some View {
+        VStack(spacing: 16) {
+            Spacer()
+            
+            Image(systemName: "clock.arrow.circlepath")
+                .font(.system(size: 64))
+                .foregroundColor(.secondary)
+            
+            Text("Henüz ses çalınmadı 🔇")
+                .font(.title3)
+                .foregroundColor(.secondary)
+                .multilineTextAlignment(.center)
+            
+            Text("Sesleri çalmak için dokun, en son çalınanlar burada görünecek")
+                .font(.subheadline)
+                .foregroundColor(.secondary)
+                .multilineTextAlignment(.center)
+                .padding(.horizontal, 32)
+            
+            Spacer()
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+    
+    private var headerView: some View {
+        VStack(spacing: 12) {
+            HStack {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("Friends Noise")
+                        .font(.system(size: 28, weight: .bold))
+                    
+                    Text("\(soundStore.allSounds.count) ses")
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                }
+                
+                Spacer()
+            }
+            .padding(.horizontal, 20)
+            .padding(.top, 16)
+            
+            // Record button area
+            recordButtonSection
+                .padding(.vertical, 12)
+        }
+        .background(Color(.systemBackground))
+    }
+    
+    private var recordButtonSection: some View {
+        HStack(spacing: 16) {
+            Spacer()
+            
+            // Record button
+            Button(action: {}) {
+                ZStack {
+                    Circle()
+                        .fill(Color.red)
+                        .frame(width: 72, height: 72)
+                    
+                    Image(systemName: "mic.fill")
+                        .font(.system(size: 28))
+                        .foregroundColor(.white)
+                }
+            }
+            .buttonStyle(.plain)
+            .disabled(audioRecorder.state.isRecording || isProcessingRecording)
+            .gesture(
+                LongPressGesture(minimumDuration: 0.1)
+                    .onChanged { _ in
+                        if !audioRecorder.state.isRecording && !isProcessingRecording {
+                            isShowingOverlay = true
+                            startRecording()
+                        }
+                    }
+                    .onEnded { _ in
+                        stopRecording()
+                    }
+            )
+            .simultaneousGesture(
+                DragGesture(minimumDistance: 0)
+                    .onEnded { _ in
+                        if audioRecorder.state.isRecording {
+                            stopRecording()
+                        }
+                    }
+            )
+            .accessibilityLabel("Ses kaydet")
+            .accessibilityHint("Kayıt başlatmak için basılı tutun, bırakarak durdurun")
+            
+            Spacer()
+        }
+    }
+    
+    private func soundGridView(sounds: [Sound]) -> some View {
+        ScrollView {
+            LazyVGrid(columns: columns, spacing: 12) {
+                ForEach(sounds) { sound in
+                    SoundButtonView(
+                        sound: sound,
+                        isPlaying: audioPlayer.currentlyPlayingSoundId == sound.id,
+                        onTap: { playSound(sound) },
+                        onShare: { shareSound(sound) },
+                        onDelete: { deleteSound(sound) },
+                        onToggleFavorite: { toggleFavorite(sound) }
+                    )
+                    .id(sound.id)
+                }
+            }
+            .padding(.horizontal, 16)
+            .padding(.vertical, 12)
+            .animation(.spring(response: 0.3, dampingFraction: 0.7), value: sounds.count)
+        }
+    }
+    
+    private var processingOverlay: some View {
+        ZStack {
+            Color.black
+                .opacity(0.6)
+                .ignoresSafeArea()
+            
+            VStack(spacing: 20) {
+                ProgressView()
+                    .scaleEffect(1.5)
+                    .progressViewStyle(CircularProgressViewStyle(tint: .white))
+                
+                Text("Ses işleniyor...")
+                    .font(.headline)
+                    .foregroundColor(.white)
+            }
+        }
+    }
+    
+    // MARK: - Actions
+    
+    private func startRecording() {
+        Task {
+            do {
+                try await audioRecorder.startRecording()
+            } catch AudioRecorderError.recordingTooShort {
+                // Will be handled in state change
+                isShowingOverlay = false
+            } catch {
+                print("Failed to start recording: \(error)")
+                showToast(message: error.localizedDescription)
+                isShowingOverlay = false
+            }
+        }
+    }
+    
+    private func stopRecording() {
+        Task {
+            do {
+                if let fileURL = try await audioRecorder.stopRecording() {
+                    // Show processing overlay
+                    await MainActor.run {
+                        isProcessingRecording = true
+                        isShowingOverlay = false
+                    }
+                    
+                    // Process the recording
+                    await processRecordedSound(fileURL: fileURL)
+                } else {
+                    await MainActor.run {
+                        isShowingOverlay = false
+                    }
+                }
+            } catch AudioRecorderError.recordingTooShort {
+                await MainActor.run {
+                    showToast(message: "Çok kısa kayıt")
+                    isShowingOverlay = false
+                }
+            } catch {
+                print("Failed to stop recording: \(error)")
+                await MainActor.run {
+                    showToast(message: error.localizedDescription)
+                    isShowingOverlay = false
+                }
+            }
+        }
+    }
+    
+    private func processRecordedSound(fileURL: URL) async {
+        // Generate a unique filename
+        let timestamp = ISO8601DateFormatter().string(from: Date())
+        let fileName = "recording_\(timestamp)"
+        
+        // Get documents directory
+        guard let documentsPath = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first else {
+            await MainActor.run {
+                isProcessingRecording = false
+                showToast(message: "Dosya kaydedilemedi")
+            }
+            return
+        }
+        
+        let destinationURL = documentsPath.appendingPathComponent(fileName).appendingPathExtension("m4a")
+        
+        do {
+            // Copy file to documents directory
+            try FileManager.default.copyItem(at: fileURL, to: destinationURL)
+            
+            // Add to sound store (this will trigger UI update with animation)
+            await MainActor.run {
+                _ = soundStore.addSound(name: "Kayıt \(soundStore.userSounds.count + 1)", fileName: fileName)
+                isProcessingRecording = false
+            }
+            
+        } catch {
+            await MainActor.run {
+                isProcessingRecording = false
+                showToast(message: "Ses kaydedilemedi")
+            }
+        }
+    }
+    
+    private func handleRecordingStateChange(_ state: RecordingState) {
+        if case .error(let error) = state {
+            if case .recordingTooShort = error {
+                showToast(message: "Çok kısa kayıt")
+                isShowingOverlay = false
+            }
+        }
+    }
+    
+    private func playSound(_ sound: Sound) {
+        audioPlayer.play(sound: sound, store: soundStore)
+    }
+    
+    private func shareSound(_ sound: Sound) {
+        shareHelper.share(sound: sound)
+    }
+    
+    private func deleteSound(_ sound: Sound) {
+        do {
+            try soundStore.deleteSound(sound)
+        } catch {
+            showToast(message: "Silinemedi")
+        }
+    }
+    
+    private func toggleFavorite(_ sound: Sound) {
+        soundStore.toggleFavorite(sound)
+        
+        // VoiceOver announcement
+        let message = sound.isFavorite ? "Favorilerden çıkarıldı" : "Favorilere eklendi"
+        UIAccessibility.post(notification: .announcement, argument: message)
+    }
+    
+    private func showToast(message: String) {
+        toastMessage = message
+        showToast = true
+        
+        // Auto-hide after 2 seconds
+        DispatchQueue.main.asyncAfter(deadline: .now() + 2) {
+            withAnimation {
+                self.showToast = false
+            }
+        }
+    }
+}
+
+// MARK: - Toast View
+
+struct ToastView: View {
+    let message: String
+    @Binding var isShowing: Bool
+    
     var body: some View {
         VStack {
-            Image(systemName: "speaker.wave.2.fill")
-                .imageScale(.large)
-                .foregroundStyle(.tint)
-            Text("Friends Noise")
-                .font(.title)
-            Text("Soundboard App")
-                .font(.subheadline)
-                .foregroundStyle(.secondary)
+            HStack {
+                Text(message)
+                    .font(.subheadline)
+                    .foregroundColor(.white)
+                
+                Spacer()
+            }
+            .padding()
+            .background(Color.black.opacity(0.8))
+            .cornerRadius(8)
+            .padding(.horizontal, 20)
+            .padding(.top, 60)
+            
+            Spacer()
         }
-        .padding()
+    }
+}
+
+// MARK: - Tab Bar Button
+
+struct TabBarButton: View {
+    let title: String
+    let icon: String
+    let isSelected: Bool
+    let action: () -> Void
+    
+    var body: some View {
+        Button(action: action) {
+            VStack(spacing: 4) {
+                Image(systemName: icon)
+                    .font(.system(size: 22, weight: isSelected ? .semibold : .regular))
+                
+                Text(title)
+                    .font(.system(size: 11, weight: isSelected ? .semibold : .medium))
+            }
+            .foregroundColor(isSelected ? .accentColor : .secondary)
+            .frame(maxWidth: .infinity)
+            .padding(.vertical, 6)
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(title)
+        .accessibilityHint(isSelected ? "Seçili" : "Seçmek için dokun")
     }
 }
 

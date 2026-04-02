@@ -1,0 +1,278 @@
+{
+  "project": "Friends Noise",
+  "branchName": "codex/friends-noise-v1",
+  "description": "Mizahi soundboard uygulaması - anlık ses kaydetme, anında buton oluşumu, WhatsApp paylaşımı, favoriler ve son kullanılanlar",
+  "docsPath": "docs/friends-noise",
+  "bootstrapContext": {
+    "workspacePath": "/Users/mcan/friends-noise",
+    "baseBranch": "main",
+    "workingBranch": "codex/friends-noise-v1",
+    "validationBaseline": {
+      "buildCommand": "swift build",
+      "testCommand": "swift test",
+      "runCommand": "xcodebuild -scheme friends-noise -destination 'platform=iOS Simulator,name=iPhone 15'",
+      "smokeScenario": "App launches without crash and shows main grid view"
+    }
+  },
+  "tasks": [
+    {
+      "id": "TASK-001",
+      "parentStoryId": "NOISE-003",
+      "lineage": ["NOISE-003"],
+      "title": "Hazır Ses Kütüphanesi - Bundle Ses Dosyaları ve Model",
+      "description": "Uygulama açılışta kullanılabilecek 10 hazır ses efektini bundle'a ekle ve Sound modelini oluştur. Sesler: Fart, Laugh, Drum, Fail Buzzer, Air Horn, Applause, Crickets, Rimshot, Sad Trombone, Victory. Ses dosyaları M4A formatında olmalı.",
+      "acceptanceCriteria": [
+        "10 hazır ses dosyası Resources/Sounds/ dizininde M4A formatında bulunur",
+        "Sound SwiftData modeli tanımlanmıştır (id, name, fileURL, isFavorite, isBuiltIn, createdAt, lastPlayedAt)",
+        "Uygulama ilk açılışta hazır sesleri SwiftData'ya import eder",
+        "Hazır sesler sadece ilk kurulumda import edilir, sonraki açılışlarda tekrarlanmaz",
+        "Validation evidence: Build succeeds, ses dosyaları target'ta görünür"
+      ],
+      "dependencies": [],
+      "validation": {
+        "level": "build",
+        "commands": ["swift build"],
+        "scenarios": ["Build completes without errors", "Sound files are included in bundle"],
+        "notes": "Ses dosyalarının lisansı açık soru - geçici olarak ücretsiz sesler kullanılacak"
+      },
+      "priority": 1,
+      "status": "done",
+      "notes": "Implementation Boundary: IN - Ses dosyaları, Sound modeli, ilk import mantığı. OUT - Ses oynatma, UI. PRD refs: PR-003. UX refs: Flow 2. Bu task bağımsız olarak implement edilebilir ve test için temel oluşturur."
+    },
+    {
+      "id": "TASK-002",
+      "parentStoryId": "NOISE-001",
+      "lineage": ["NOISE-001"],
+      "title": "Ses Kayıt Altyapısı - AVAudioRecorder ve İzin Yönetimi",
+      "description": "AVAudioRecorder entegrasyonu, mikrofon izin yönetimi ve ses kayıt mantığını implement et. Maksimum 30 saniye kayıt süresi, M4A formatı (AAC codec). Depolama dolu kontrolü.",
+      "acceptanceCriteria": [
+        "AVAudioRecorder ses kayıt mantığı implement edilmiştir",
+        "Mikrofon izin isteme ve yönetim akışı çalışır",
+        "Maksimum 30 saniye kayıt sınırı uygulanmıştır",
+        "Kayıt formatı M4A (AAC codec) olarak ayarlanmıştır",
+        "Depolama alanı kontrolü yapılır, doluysa kayıt başlamaz",
+        "Validation evidence: Unit test ile kayıt başlatma/durdurma test edilir"
+      ],
+      "dependencies": [],
+      "validation": {
+        "level": "quick",
+        "commands": ["swift test --filter AudioRecorder"],
+        "scenarios": ["Recording starts and stops correctly", "Permission handling works"],
+        "notes": "Escalate to runtime when testing on actual device"
+      },
+      "priority": 2,
+      "status": "done",
+      "notes": "Implementation Boundary: IN - AVAudioRecorder, izin yönetimi, kayıt mantığı. OUT - UI overlay, buton oluşumu. PRD refs: PR-001. UX refs: Flow 1."
+    },
+    {
+      "id": "TASK-003",
+      "parentStoryId": "NOISE-102",
+      "lineage": ["NOISE-102"],
+      "title": "Kayıt Overlay UI - Tam Ekran Kayıt Ekranı",
+      "description": "Kayıt sırasında gösterilen tam ekran yarı-saydam overlay UI'ı implement et. Dalgalanma animasyonu, süre sayacı (00:00 formatı), progress bar (30 sn'ye kadar), 'Bırakarak Durdur' metni. Reduce Motion desteği.",
+      "acceptanceCriteria": [
+        "Tam ekran yarı-saydam overlay görünür",
+        "Merkezde dalgalanma/pulse animasyonu çalışır",
+        "Üstte 00:00 formatında süre sayacı güncellenir",
+        "30 saniyeye kadar dolan progress bar gösterilir",
+        "Altta 'Bırakarak Durdur' metni görünür",
+        "Reduce Motion açıkken animasyonlar basitleştirilir",
+        "Validation evidence: UI preview veya simulator'da görsel kontrol"
+      ],
+      "dependencies": ["TASK-002"],
+      "validation": {
+        "level": "build",
+        "commands": ["swift build", "xcodebuild -scheme friends-noise -destination 'platform=iOS Simulator,name=iPhone 15'"],
+        "scenarios": ["Overlay UI renders correctly", "Animations work in simulator"],
+        "notes": "PreviewProvider ile UI geliştirme yapılabilir"
+      },
+      "priority": 3,
+      "status": "done",
+      "notes": "Implementation Boundary: IN - Overlay UI, animasyonlar, süre gösterimi. OUT - Ses kayıt mantığı (TASK-002'den çağrılır). PRD refs: PR-001. UX refs: Flow 1, Screen: Kayıt Aktif Ekranı."
+    },
+    {
+      "id": "TASK-004",
+      "parentStoryId": "NOISE-002",
+      "lineage": ["NOISE-002"],
+      "title": "Anında Buton Oluşumu - Ses İşleme ve Grid'e Ekleme",
+      "description": "Kayıt tamamlandığında ses dosyasını işle, SwiftData'ya kaydet ve grid'e anında ekle. 500ms hedef süre. Çok kısa kayıt (<0.5 sn) kontrolü ve toast mesajı. Scale 0→1 + fade in animasyonu (300ms).",
+      "acceptanceCriteria": [
+        "Kayıt tamamlandığında ses dosyası işlenir (inline spinner gösterilir)",
+        "Ses SwiftData'ya kaydedilir ve dosya Documents dizinine kopyalanır",
+        "İşleme tamamlandığında buton grid'e eklenir (500ms hedef)",
+        "Buton scale 0→1 + fade in animasyonu ile belirir (300ms)",
+        "Çok kısa kayıt (<0.5 sn) için 'Çok kısa kayıt' toast mesajı gösterilir ve kayıt silinir",
+        "Yeni buton hemen dokunulmaya hazırdır",
+        "Validation evidence: Simulator'da kayıt sonrası buton oluşumu gözlemlenir"
+      ],
+      "dependencies": ["TASK-002", "TASK-003", "TASK-001"],
+      "validation": {
+        "level": "runtime",
+        "commands": ["xcodebuild -scheme friends-noise -destination 'platform=iOS Simulator,name=iPhone 15'"],
+        "scenarios": ["Record audio and see button appear in grid", "Animation completes within 500ms"],
+        "notes": "Requires simulator or device for full testing"
+      },
+      "priority": 4,
+      "status": "done",
+      "notes": "Implementation Boundary: IN - Ses işleme, SwiftData write, UI update, animasyon. OUT - Ses oynatma. PRD refs: PR-002. UX refs: Flow 1."
+    },
+    {
+      "id": "TASK-005",
+      "parentStoryId": "NOISE-004",
+      "lineage": ["NOISE-004"],
+      "title": "Ses Oynatma - AVAudioPlayer ve Buton Aktif Durum",
+      "description": "AVAudioPlayer entegrasyonu ile ses oynatma mantığını implement et. <200ms latency hedefi. Buton aktif durum animasyonu (pulse/border glow). Bir ses çalarken başka birine dokunulursa önceki ses durdurulur. Son kullanılanlar listesi güncellenir.",
+      "acceptanceCriteria": [
+        "AVAudioPlayer ses oynatma mantığı implement edilmiştir",
+        "Ses çalma latency'si 200ms altındadır (preload/cache stratejisi)",
+        "Ses çalarken buton pulse/border glow animasyonu gösterir",
+        "Başka ses çalıyorken yeni butona dokunulursa önceki durdurulur",
+        "Telefon sessiz moddayken ses yine de çalar (media session)",
+        "Ses dosyası bozuksa 'Ses çalınamadı' toast mesajı gösterilir",
+        "Ses başarıyla çalındığında Son Kullanılanlar listesi güncellenir",
+        "Validation evidence: Simulator'da ses oynatma test edilir"
+      ],
+      "dependencies": ["TASK-001"],
+      "validation": {
+        "level": "runtime",
+        "commands": ["xcodebuild -scheme friends-noise -destination 'platform=iOS Simulator,name=iPhone 15'"],
+        "scenarios": ["Tap button plays sound", "Active state animation shows", "Recent list updates after play"],
+        "notes": "Requires actual device for audio testing, simulator has limitations"
+      },
+      "priority": 5,
+      "status": "done",
+      "notes": "Implementation Boundary: IN - AVAudioPlayer, oynatma mantığı, buton aktif durum, son kullanılanlar güncelleme. OUT - Paylaşım, favori. PRD refs: PR-004, PR-008. UX refs: Flow 2."
+    },
+    {
+      "id": "TASK-006",
+      "parentStoryId": "NOISE-005",
+      "lineage": ["NOISE-005"],
+      "title": "WhatsApp Paylaşımı - UIActivityViewController Entegrasyonu",
+      "description": "Her ses butonunda paylaş ikonu (sol üst köşe) ve UIActivityViewController entegrasyonu. Ses dosyası URL paylaşımı. WhatsApp seçildiğinde kişi/grup seçim ekranına yönlendirme.",
+      "acceptanceCriteria": [
+        "Her ses butonunda sol üst köşede paylaş ikonu bulunur",
+        "Paylaş ikonuna dokunulduğunda UIActivityViewController açılır",
+        "Ses dosyası paylaşılabilir durumda olur (URL olarak)",
+        "WhatsApp seçildiğinde kişi/grup seçim ekranına yönlendirilir",
+        "WhatsApp yüklü değilse diğer paylaşım seçenekleri gösterilir",
+        "Paylaşım tamamlandığında kullanıcı ana ekranda kalır",
+        "Validation evidence: Simulator'da share sheet açılır (tam paylaşım cihazda test edilir)"
+      ],
+      "dependencies": ["TASK-005"],
+      "validation": {
+        "level": "runtime",
+        "commands": ["xcodebuild -scheme friends-noise -destination 'platform=iOS Simulator,name=iPhone 15'"],
+        "scenarios": ["Share icon shows on buttons", "Share sheet opens with audio file"],
+        "notes": "Full WhatsApp integration requires device with WhatsApp installed"
+      },
+      "priority": 6,
+      "status": "done",
+      "notes": "Implementation Boundary: IN - Paylaş ikonu, UIActivityViewController, ses dosyası paylaşımı. OUT - WhatsApp'a özel entegrasyon (sistem share sheet kullanılıyor). PRD refs: PR-005. UX refs: Flow 3."
+    },
+    {
+      "id": "TASK-007",
+      "parentStoryId": "NOISE-006",
+      "lineage": ["NOISE-006"],
+      "title": "Ses Silme - Uzun Basma Context Menu ve Onay",
+      "description": "Ses butonuna uzun basma (1 sn) ile context menu açma. 'Sil' ve 'Paylaş' seçenekleri. Silme onay dialogu: 'Bu sesi silmek istediğine emin misin?'. SwiftData ve dosya sisteminden silme. Smooth reorder animasyonu. Hazır sesler silinemez.",
+      "acceptanceCriteria": [
+        "Kullanıcı ses butonuna uzun bastığında (1 sn) context menu açılır",
+        "Context menu'de 'Sil' ve 'Paylaş' seçenekleri görünür",
+        "'Sil' seçildiğinde onay dialogu gösterilir",
+        "Onay dialogunda 'Sil' seçildiğinde ses silinir",
+        "Onay dialogunda 'İptal' seçildiğinde ses kalır",
+        "Silme sonrası grid smooth reorder animasyonu çalışır",
+        "Hazır seslerde 'Sil' seçeneği disabled veya gösterilmez",
+        "Validation evidence: Simulator'da uzun basma, silme ve animasyon test edilir"
+      ],
+      "dependencies": ["TASK-004", "TASK-006"],
+      "validation": {
+        "level": "runtime",
+        "commands": ["xcodebuild -scheme friends-noise -destination 'platform=iOS Simulator,name=iPhone 15'"],
+        "scenarios": ["Long press opens context menu", "Delete confirmation shows", "Item removes with animation"],
+        "notes": "Test both user recordings and built-in sounds"
+      },
+      "priority": 7,
+      "status": "done",
+      "notes": "Implementation Boundary: IN - Uzun basma detection, context menu, silme onay, SwiftData/file deletion, animasyon. OUT - Hazır ses silme. PRD refs: PR-006. UX refs: Flow 5."
+    },
+    {
+      "id": "TASK-008",
+      "parentStoryId": "NOISE-007",
+      "lineage": ["NOISE-007"],
+      "title": "Favoriler - Kalp İkonu ve Favoriler Sekmesi",
+      "description": "Ses butonunda favori ikonu (sağ üst köşe, kalp şeklinde). Boş/dolu kalp durumları ve animasyon. Favoriler sekmesi grid görünümü. Boş durum ekranı: 'Henüz favorin yok 💔'. VoiceOver desteği.",
+      "acceptanceCriteria": [
+        "Her ses butonunda sağ üst köşede boş kalp ikonu bulunur",
+        "Boş kalp ikonuna dokunulduğunda kalp dolu hale gelir (animasyonlu)",
+        "Dolu kalp ikonuna dokunulduğunda kalp boş hale gelir",
+        "'Favoriler' sekmesinde favori sesler grid görünümünde listelenir",
+        "Favoriler sekmesi boşsa 'Henüz favorin yok 💔' boş durum ekranı gösterilir",
+        "Favori eklendiğinde/çıkarıldığında VoiceOver duyurusu yapılır",
+        "Favoriler sekmesinden de favori çıkarılabilir",
+        "Validation evidence: Simulator'da favori ekleme/çıkarma ve sekme geçişi test edilir"
+      ],
+      "dependencies": ["TASK-005"],
+      "validation": {
+        "level": "runtime",
+        "commands": ["xcodebuild -scheme friends-noise -destination 'platform=iOS Simulator,name=iPhone 15'"],
+        "scenarios": ["Favorite icon toggles state", "Favorites tab shows favorite sounds", "Empty state shows when no favorites"],
+        "notes": "Test VoiceOver with Accessibility Inspector"
+      },
+      "priority": 8,
+      "status": "done",
+      "notes": "Implementation Boundary: IN - Favori ikonu, favori durumu persistence, Favoriler sekmesi, boş durum. OUT - Favori limiti (P2). PRD refs: PR-007. UX refs: Flow 4, Flow 6."
+    },
+    {
+      "id": "TASK-009",
+      "parentStoryId": "NOISE-008",
+      "lineage": ["NOISE-008"],
+      "title": "Son Kullanılanlar - Tracking ve Sekme Görünümü",
+      "description": "Son çalınan sesleri tracking mantığı ve Son Kullanılanlar sekmesi. Kronolojik sıralama (en yeni üstte), max 10 ses limiti. Duplicate kontrolü (aynı ses tekrar çalındığında en üste taşınır). Boş durum ekranı: 'Henüz ses çalınmadı 🔇'.",
+      "acceptanceCriteria": [
+        "Ses çalındığında Son Kullanılanlar listesinin en üstüne eklenir",
+        "'Son Kullanılanlar' sekmesinde en son çalınan 10 ses listelenir",
+        "Liste kronolojik sıradadır (en yeni üstte)",
+        "Aynı ses tekrar çalındığında eski giriş kaldırılır ve en üste eklenir",
+        "10 ses varken yeni ses eklendiğinde en eski ses listeden çıkarılır",
+        "Sekme boşsa 'Henüz ses çalınmadı 🔇' boş durum ekranı gösterilir",
+        "Validation evidence: Simulator'da ses çalma ve son kullanılanlar güncellemesi test edilir"
+      ],
+      "dependencies": ["TASK-005"],
+      "validation": {
+        "level": "runtime",
+        "commands": ["xcodebuild -scheme friends-noise -destination 'platform=iOS Simulator,name=iPhone 15'"],
+        "scenarios": ["Playing sound adds to recent list", "Recent list shows max 10 items", "Duplicate moves to top"],
+        "notes": "SwiftData veya UserDefaults kullanılabilir"
+      },
+      "priority": 9,
+      "status": "done",
+      "notes": "Implementation Boundary: IN - Son kullanılanlar tracking, sekme görünümü, kronolojik sıralama, max 10 limit. OUT - Zaman bilgisi gösterimi ('2 dk önce' gibi). PRD refs: PR-008. UX refs: Flow 7."
+    },
+    {
+      "id": "TASK-010",
+      "parentStoryId": "NOISE-101",
+      "lineage": ["NOISE-101"],
+      "title": "Sekmeli Navigasyon - Tab Bar ve Sekme Geçişleri",
+      "description": "Alt tab bar navigasyonu ile 3 sekme: 'Tümü', 'Favoriler', 'Son Kullanılanlar'. Sekme geçiş animasyonları (fade + horizontal slide, 200ms). Sekme state koruma. Aktif sekme vurgulanması.",
+      "acceptanceCriteria": [
+        "Tab bar'da 3 sekme bulunur: 'Tümü', 'Favoriler', 'Son Kullanılanlar'",
+        "Sekme geçişlerinde fade + horizontal slide animasyonu çalışır (200ms)",
+        "Sekme değiştiğinde ilgili sekmenin state'i korunur",
+        "Aktif sekme tab bar'da vurgulanır",
+        "Sekme geçişleri anında olur, loading indicator gösterilmez",
+        "Validation evidence: Simulator'da sekme geçişleri ve animasyonlar test edilir"
+      ],
+      "dependencies": ["TASK-008", "TASK-009"],
+      "validation": {
+        "level": "runtime",
+        "commands": ["xcodebuild -scheme friends-noise -destination 'platform=iOS Simulator,name=iPhone 15'"],
+        "scenarios": ["Tab bar shows 3 tabs", "Tab switching works smoothly", "Animations complete in 200ms"],
+        "notes": "TabView veya custom tab bar implementation"
+      },
+      "priority": 10,
+      "status": "done",
+      "notes": "Implementation Boundary: IN - Tab bar navigasyonu, sekme geçiş animasyonları, state koruma. OUT - Sekme içerikleri (diğer task'lerde). PRD refs: PR-007, PR-008. UX refs: Flow 6, Flow 7."
+    }
+  ]
+}
