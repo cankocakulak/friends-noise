@@ -10,31 +10,62 @@ import Combine
 
 @MainActor
 public class SoundStore: ObservableObject {
-    /// Published array of all sounds
     @Published private(set) var sounds: [Sound] = []
     
-    /// Key for storing sounds in UserDefaults
-    private static let soundsKey = "soundStore.sounds"
+    private static let soundsKey = SharedConstants.soundsUserDefaultsKey
+    
+    private static var sharedDefaults: UserDefaults {
+        UserDefaults(suiteName: SharedConstants.appGroupID) ?? UserDefaults.standard
+    }
+
+    private static let screenshotSoundIDs: [UUID] = [
+        UUID(uuidString: "11111111-1111-1111-1111-111111111111")!,
+        UUID(uuidString: "22222222-2222-2222-2222-222222222222")!,
+        UUID(uuidString: "33333333-3333-3333-3333-333333333333")!,
+        UUID(uuidString: "44444444-4444-4444-4444-444444444444")!,
+        UUID(uuidString: "55555555-5555-5555-5555-555555555555")!,
+        UUID(uuidString: "66666666-6666-6666-6666-666666666666")!,
+        UUID(uuidString: "77777777-7777-7777-7777-777777777777")!,
+        UUID(uuidString: "88888888-8888-8888-8888-888888888888")!,
+        UUID(uuidString: "99999999-9999-9999-9999-999999999999")!,
+        UUID(uuidString: "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa")!,
+        UUID(uuidString: "bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb")!,
+    ]
     
     public init() {
-        // Load existing sounds from persistence
+        if ProcessInfo.processInfo.environment[SharedConstants.screenshotModeEnvKey] == "1" {
+            loadScreenshotSeed()
+            return
+        }
+
+        migrateToSharedDefaultsIfNeeded()
         loadSounds()
-        
-        // Import built-in sounds on first launch
         importBuiltInSoundsIfNeeded()
+    }
+    
+    // MARK: - Migration
+    
+    private func migrateToSharedDefaultsIfNeeded() {
+        let migrationKey = "didMigrateToAppGroup"
+        let shared = Self.sharedDefaults
+        guard !shared.bool(forKey: migrationKey) else { return }
+        
+        if let data = UserDefaults.standard.data(forKey: Self.soundsKey) {
+            shared.set(data, forKey: Self.soundsKey)
+        }
+        shared.set(true, forKey: migrationKey)
     }
     
     // MARK: - Persistence
     
     private func loadSounds() {
-        guard let data = UserDefaults.standard.data(forKey: Self.soundsKey) else {
+        guard let data = Self.sharedDefaults.data(forKey: Self.soundsKey) else {
             sounds = []
             return
         }
         
         do {
-            let decoder = JSONDecoder()
-            sounds = try decoder.decode([Sound].self, from: data)
+            sounds = try JSONDecoder().decode([Sound].self, from: data)
         } catch {
             print("Failed to load sounds: \(error)")
             sounds = []
@@ -43,9 +74,8 @@ public class SoundStore: ObservableObject {
     
     private func saveSounds() {
         do {
-            let encoder = JSONEncoder()
-            let data = try encoder.encode(sounds)
-            UserDefaults.standard.set(data, forKey: Self.soundsKey)
+            let data = try JSONEncoder().encode(sounds)
+            Self.sharedDefaults.set(data, forKey: Self.soundsKey)
         } catch {
             print("Failed to save sounds: \(error)")
         }
@@ -53,7 +83,6 @@ public class SoundStore: ObservableObject {
     
     // MARK: - Built-in Sound Import
     
-    /// Checks if built-in sounds need to be imported and performs the import
     private func importBuiltInSoundsIfNeeded() {
         let existingBuiltInFileNames = Set(sounds.filter(\.isBuiltIn).map(\.fileName))
         var changed = false
@@ -72,63 +101,47 @@ public class SoundStore: ObservableObject {
     
     // MARK: - Queries
     
-    /// Returns all sounds
     var allSounds: [Sound] {
-        return sounds.sorted { $0.createdAt > $1.createdAt }
+        sounds.sorted { $0.createdAt > $1.createdAt }
     }
     
-    /// Returns only built-in sounds
     var builtInSounds: [Sound] {
-        return sounds
-            .filter { $0.isBuiltIn }
-            .sorted { $0.name < $1.name }
+        sounds.filter(\.isBuiltIn).sorted { $0.name < $1.name }
     }
     
-    /// Returns only user-recorded sounds
     var userSounds: [Sound] {
-        return sounds
-            .filter { !$0.isBuiltIn }
-            .sorted { $0.createdAt > $1.createdAt }
+        sounds.filter { !$0.isBuiltIn }.sorted { $0.createdAt > $1.createdAt }
     }
     
-    /// Returns favorite sounds
     var favoriteSounds: [Sound] {
-        return sounds
-            .filter { $0.isFavorite }
-            .sorted { $0.createdAt > $1.createdAt }
+        sounds.filter(\.isFavorite).sorted { $0.createdAt > $1.createdAt }
     }
     
     // MARK: - Mutations
     
-    /// Adds a new user-recorded sound
     @discardableResult
     func addSound(name: String, fileName: String) -> Sound {
-        let sound = Sound(
-            name: name,
-            fileName: fileName,
-            isBuiltIn: false
-        )
-        sounds.insert(sound, at: 0) // Add to beginning for instant visibility
+        let sound = Sound(name: name, fileName: fileName, isBuiltIn: false)
+        sounds.insert(sound, at: 0)
         saveSounds()
         return sound
     }
     
-    /// Deletes a sound (only works for user-recorded sounds)
-    func deleteSound(_ sound: Sound) throws {
-        guard !sound.isBuiltIn else {
-            throw SoundStoreError.cannotDeleteBuiltInSound
-        }
-        
-        // Delete the file from disk if it exists
-        if let fileURL = sound.fileURL {
+    func deleteSound(_ sound: Sound) {
+        if !sound.isBuiltIn, let fileURL = sound.fileURL {
             try? FileManager.default.removeItem(at: fileURL)
         }
-        
         sounds.removeAll { $0.id == sound.id }
         saveSounds()
     }
     
-    /// Toggles the favorite status of a sound
+    func renameSound(_ sound: Sound, newName: String) {
+        if let index = sounds.firstIndex(where: { $0.id == sound.id }) {
+            sounds[index].name = newName
+            saveSounds()
+        }
+    }
+    
     func toggleFavorite(_ sound: Sound) {
         if let index = sounds.firstIndex(where: { $0.id == sound.id }) {
             sounds[index].isFavorite.toggle()
@@ -136,7 +149,6 @@ public class SoundStore: ObservableObject {
         }
     }
     
-    /// Updates the last played timestamp
     func markAsPlayed(_ sound: Sound) {
         if let index = sounds.firstIndex(where: { $0.id == sound.id }) {
             sounds[index].lastPlayedAt = Date()
@@ -144,23 +156,46 @@ public class SoundStore: ObservableObject {
         }
     }
     
-    /// Resets the store (for testing)
+    func restoreDefaultSounds() {
+        importBuiltInSoundsIfNeeded()
+    }
+    
     func reset() {
-        UserDefaults.standard.removeObject(forKey: Self.soundsKey)
+        Self.sharedDefaults.removeObject(forKey: Self.soundsKey)
         sounds = []
         importBuiltInSoundsIfNeeded()
     }
-}
 
-// MARK: - Errors
+    private func loadScreenshotSeed() {
+        let now = Date()
+        let entries: [(UUID, String, String, Bool, Bool, TimeInterval, TimeInterval?)] = [
+            (Self.screenshotSoundIDs[0], "Inside Joke", "recording_screenshot", true, false, 10, 30),
+            (Self.screenshotSoundIDs[1], "Victory", "victory", true, true, 20, 60),
+            (Self.screenshotSoundIDs[2], "Sad Trombone", "sad_trombone", false, true, 30, 120),
+            (Self.screenshotSoundIDs[3], "Rimshot", "rimshot", false, true, 40, 180),
+            (Self.screenshotSoundIDs[4], "Crickets", "crickets", false, true, 50, 240),
+            (Self.screenshotSoundIDs[5], "Applause", "applause", true, true, 60, 300),
+            (Self.screenshotSoundIDs[6], "Air Horn", "air_horn", true, true, 70, 360),
+            (Self.screenshotSoundIDs[7], "Fail Buzzer", "fail_buzzer", false, true, 80, 420),
+            (Self.screenshotSoundIDs[8], "Drum", "drum", false, true, 90, nil),
+            (Self.screenshotSoundIDs[9], "Laugh", "laugh", true, true, 100, nil),
+            (Self.screenshotSoundIDs[10], "Fart", "fart", false, true, 110, nil),
+        ]
 
-enum SoundStoreError: LocalizedError {
-    case cannotDeleteBuiltInSound
-    
-    var errorDescription: String? {
-        switch self {
-        case .cannotDeleteBuiltInSound:
-            return "Built-in sounds cannot be deleted"
+        sounds = entries.map { id, name, fileName, isFavorite, isBuiltIn, createdAgo, playedAgo in
+            Sound(
+                id: id,
+                name: name,
+                fileName: fileName,
+                isFavorite: isFavorite,
+                isBuiltIn: isBuiltIn,
+                createdAt: now.addingTimeInterval(-createdAgo),
+                lastPlayedAt: playedAgo.map { now.addingTimeInterval(-$0) }
+            )
+        }
+
+        if let data = try? JSONEncoder().encode(sounds) {
+            Self.sharedDefaults.set(data, forKey: Self.soundsKey)
         }
     }
 }

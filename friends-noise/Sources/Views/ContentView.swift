@@ -7,7 +7,6 @@
 
 import SwiftUI
 
-/// Tab selection enum
 enum TabSelection: Hashable {
     case all
     case favorites
@@ -26,28 +25,36 @@ public struct ContentView: View {
     @State private var isProcessingRecording = false
     @State private var toastMessage: String?
     @State private var showToast = false
-    @State private var selectedTab: TabSelection = .all
+    @State private var selectedTab: TabSelection = Self.initialTabSelection()
+    @State private var renameTarget: Sound?
+    @State private var renameText = ""
     
-    // Grid layout
     private let columns = [
         GridItem(.flexible(), spacing: 12),
         GridItem(.flexible(), spacing: 12),
         GridItem(.flexible(), spacing: 12)
     ]
+
+    private static func initialTabSelection() -> TabSelection {
+        switch ProcessInfo.processInfo.environment[SharedConstants.screenshotTabEnvKey]?.lowercased() {
+        case "favorites":
+            return .favorites
+        case "recent":
+            return .recent
+        default:
+            return .all
+        }
+    }
     
     public var body: some View {
         ZStack {
-            // Main content with tab bar
             VStack(spacing: 0) {
-                // Tab content
                 tabContent
                     .frame(maxHeight: .infinity)
                 
-                // Tab bar
                 tabBar
             }
             
-            // Recording overlay
             if audioRecorder.state.isRecording || isShowingOverlay {
                 RecordingOverlayView(audioRecorder: audioRecorder)
                     .transition(.opacity.animation(.easeInOut(duration: 0.2)))
@@ -58,13 +65,11 @@ public struct ContentView: View {
                     }
             }
             
-            // Processing overlay
             if isProcessingRecording {
                 processingOverlay
                     .transition(.opacity.animation(.easeInOut(duration: 0.2)))
             }
             
-            // Toast
             if showToast, let message = toastMessage {
                 ToastView(message: message, isShowing: $showToast)
                     .transition(.move(edge: .top).combined(with: .opacity))
@@ -72,6 +77,11 @@ public struct ContentView: View {
         }
         .animation(.easeInOut(duration: 0.2), value: audioRecorder.state.isRecording)
         .animation(.easeInOut(duration: 0.2), value: isProcessingRecording)
+        .onAppear {
+            if ProcessInfo.processInfo.environment[SharedConstants.screenshotModeEnvKey] == "1" {
+                selectedTab = Self.initialTabSelection()
+            }
+        }
         .onReceive(NotificationCenter.default.publisher(for: .showToast)) { notification in
             if let message = notification.userInfo?["message"] as? String {
                 showToast(message: message)
@@ -92,11 +102,32 @@ public struct ContentView: View {
                 )
             }
         }
+        .onReceive(NotificationCenter.default.publisher(for: Notification.Name("playSoundFromWidget"))) { notification in
+            if let idString = notification.userInfo?["soundID"] as? String,
+               let uuid = UUID(uuidString: idString),
+               let sound = soundStore.allSounds.first(where: { $0.id == uuid }) {
+                playSound(sound)
+            }
+        }
+        .alert("Rename Sound", isPresented: Binding(
+            get: { renameTarget != nil },
+            set: { if !$0 { renameTarget = nil } }
+        )) {
+            TextField("Sound name", text: $renameText)
+            Button("Cancel", role: .cancel) { renameTarget = nil }
+            Button("Save") {
+                if let sound = renameTarget, !renameText.trimmingCharacters(in: .whitespaces).isEmpty {
+                    soundStore.renameSound(sound, newName: renameText.trimmingCharacters(in: .whitespaces))
+                }
+                renameTarget = nil
+            }
+        } message: {
+            Text("Enter a new name for this sound.")
+        }
     }
     
     // MARK: - Subviews
     
-    /// Content based on selected tab
     private var tabContent: some View {
         ZStack {
             switch selectedTab {
@@ -125,11 +156,10 @@ public struct ContentView: View {
         .animation(.easeInOut(duration: 0.2), value: selectedTab)
     }
     
-    /// Tab bar with 3 tabs
     private var tabBar: some View {
         HStack(spacing: 0) {
             TabBarButton(
-                title: "Tümü",
+                title: "All",
                 icon: "square.grid.2x2",
                 isSelected: selectedTab == .all
             ) {
@@ -139,7 +169,7 @@ public struct ContentView: View {
             }
             
             TabBarButton(
-                title: "Favoriler",
+                title: "Favorites",
                 icon: "heart",
                 isSelected: selectedTab == .favorites
             ) {
@@ -149,7 +179,7 @@ public struct ContentView: View {
             }
             
             TabBarButton(
-                title: "Son Kullanılanlar",
+                title: "Recent",
                 icon: "clock",
                 isSelected: selectedTab == .recent
             ) {
@@ -171,23 +201,19 @@ public struct ContentView: View {
     
     private var allSoundsView: some View {
         VStack(spacing: 0) {
-            // Header
             headerView
-            
-            // Sound grid
             soundGridView(sounds: soundStore.allSounds)
         }
     }
     
     private var favoritesView: some View {
         VStack(spacing: 0) {
-            // Header
             HStack {
                 VStack(alignment: .leading, spacing: 4) {
-                    Text("Favoriler")
+                    Text("Favorites")
                         .font(.system(size: 28, weight: .bold))
                     
-                    Text("\(soundStore.favoriteSounds.count) ses")
+                    Text("\(soundStore.favoriteSounds.count) sounds")
                         .font(.subheadline)
                         .foregroundStyle(.secondary)
                 }
@@ -199,10 +225,8 @@ public struct ContentView: View {
             .padding(.bottom, 12)
             
             if soundStore.favoriteSounds.isEmpty {
-                // Empty state
                 emptyFavoritesView
             } else {
-                // Favorites grid
                 ScrollView {
                     LazyVGrid(columns: columns, spacing: 12) {
                         ForEach(soundStore.favoriteSounds) { sound in
@@ -212,7 +236,8 @@ public struct ContentView: View {
                                 onTap: { playSound(sound) },
                                 onShare: { shareSound(sound) },
                                 onDelete: { deleteSound(sound) },
-                                onToggleFavorite: { toggleFavorite(sound) }
+                                onToggleFavorite: { toggleFavorite(sound) },
+                                onRename: { beginRename(sound) }
                             )
                             .id(sound.id)
                         }
@@ -233,12 +258,13 @@ public struct ContentView: View {
                 .font(.system(size: 64))
                 .foregroundColor(.secondary)
             
-            Text("Henüz favorin yok 💔")
+            Text("No favorites yet")
                 .font(.title3)
+                .fontWeight(.semibold)
                 .foregroundColor(.secondary)
                 .multilineTextAlignment(.center)
             
-            Text("Sesleri favorilere eklemek için kalp ikonuna dokun")
+            Text("Tap the heart icon on a sound to add it to your favorites")
                 .font(.subheadline)
                 .foregroundColor(.secondary)
                 .multilineTextAlignment(.center)
@@ -251,14 +277,13 @@ public struct ContentView: View {
     
     private var recentView: some View {
         VStack(spacing: 0) {
-            // Header
             HStack {
                 VStack(alignment: .leading, spacing: 4) {
-                    Text("Son Kullanılanlar")
+                    Text("Recent")
                         .font(.system(size: 28, weight: .bold))
                     
                     let recentCount = RecentSoundsManager.shared.resolvedSounds(from: soundStore).count
-                    Text("\(recentCount) ses")
+                    Text("\(recentCount) sounds")
                         .font(.subheadline)
                         .foregroundStyle(.secondary)
                 }
@@ -272,10 +297,8 @@ public struct ContentView: View {
             let recentSounds = RecentSoundsManager.shared.resolvedSounds(from: soundStore)
             
             if recentSounds.isEmpty {
-                // Empty state
                 emptyRecentView
             } else {
-                // Recent sounds grid
                 ScrollView {
                     LazyVGrid(columns: columns, spacing: 12) {
                         ForEach(recentSounds) { sound in
@@ -285,7 +308,8 @@ public struct ContentView: View {
                                 onTap: { playSound(sound) },
                                 onShare: { shareSound(sound) },
                                 onDelete: { deleteSound(sound) },
-                                onToggleFavorite: { toggleFavorite(sound) }
+                                onToggleFavorite: { toggleFavorite(sound) },
+                                onRename: { beginRename(sound) }
                             )
                             .id(sound.id)
                         }
@@ -306,12 +330,13 @@ public struct ContentView: View {
                 .font(.system(size: 64))
                 .foregroundColor(.secondary)
             
-            Text("Henüz ses çalınmadı 🔇")
+            Text("No sounds played yet")
                 .font(.title3)
+                .fontWeight(.semibold)
                 .foregroundColor(.secondary)
                 .multilineTextAlignment(.center)
             
-            Text("Sesleri çalmak için dokun, en son çalınanlar burada görünecek")
+            Text("Tap a sound to play it — recently played sounds will appear here")
                 .font(.subheadline)
                 .foregroundColor(.secondary)
                 .multilineTextAlignment(.center)
@@ -329,17 +354,28 @@ public struct ContentView: View {
                     Text("Friends Noise")
                         .font(.system(size: 28, weight: .bold))
                     
-                    Text("\(soundStore.allSounds.count) ses")
+                    Text("\(soundStore.allSounds.count) sounds")
                         .font(.subheadline)
                         .foregroundStyle(.secondary)
                 }
                 
                 Spacer()
+                
+                Menu {
+                    Button {
+                        soundStore.restoreDefaultSounds()
+                    } label: {
+                        Label("Restore Default Sounds", systemImage: "arrow.counterclockwise")
+                    }
+                } label: {
+                    Image(systemName: "ellipsis.circle")
+                        .font(.system(size: 22))
+                        .foregroundStyle(.secondary)
+                }
             }
             .padding(.horizontal, 20)
             .padding(.top, 16)
             
-            // Record button area
             recordButtonSection
                 .padding(.vertical, 12)
         }
@@ -369,8 +405,8 @@ public struct ContentView: View {
                     startRecording()
                 }
             }
-            .accessibilityLabel("Ses kaydet")
-            .accessibilityHint(audioRecorder.state.isRecording ? "Kaydı durdurmak için dokun" : "Kayıt başlatmak için dokun")
+            .accessibilityLabel("Record sound")
+            .accessibilityHint(audioRecorder.state.isRecording ? "Tap to stop recording" : "Tap to start recording")
             
             Spacer()
         }
@@ -386,7 +422,8 @@ public struct ContentView: View {
                         onTap: { playSound(sound) },
                         onShare: { shareSound(sound) },
                         onDelete: { deleteSound(sound) },
-                        onToggleFavorite: { toggleFavorite(sound) }
+                        onToggleFavorite: { toggleFavorite(sound) },
+                        onRename: { beginRename(sound) }
                     )
                     .id(sound.id)
                 }
@@ -408,7 +445,7 @@ public struct ContentView: View {
                     .scaleEffect(1.5)
                     .progressViewStyle(CircularProgressViewStyle(tint: .white))
                 
-                Text("Ses işleniyor...")
+                Text("Processing sound...")
                     .font(.headline)
                     .foregroundColor(.white)
             }
@@ -437,13 +474,11 @@ public struct ContentView: View {
         Task {
             do {
                 if let fileURL = try await audioRecorder.stopRecording() {
-                    // Show processing overlay
                     await MainActor.run {
                         isProcessingRecording = true
                         isShowingOverlay = false
                     }
                     
-                    // Process the recording
                     await processRecordedSound(fileURL: fileURL)
                 } else {
                     await MainActor.run {
@@ -452,7 +487,7 @@ public struct ContentView: View {
                 }
             } catch AudioRecorderError.recordingTooShort {
                 await MainActor.run {
-                    showToast(message: "Çok kısa kayıt")
+                    showToast(message: "Recording too short")
                     isShowingOverlay = false
                 }
             } catch {
@@ -466,15 +501,13 @@ public struct ContentView: View {
     }
     
     private func processRecordedSound(fileURL: URL) async {
-        // Generate a unique filename
         let timestamp = ISO8601DateFormatter().string(from: Date())
         let fileName = "recording_\(timestamp)"
         
-        // Get documents directory
         guard let documentsPath = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first else {
             await MainActor.run {
                 isProcessingRecording = false
-                showToast(message: "Dosya kaydedilemedi")
+                showToast(message: "Could not save file")
             }
             return
         }
@@ -482,19 +515,17 @@ public struct ContentView: View {
         let destinationURL = documentsPath.appendingPathComponent(fileName).appendingPathExtension("m4a")
         
         do {
-            // Copy file to documents directory
             try FileManager.default.copyItem(at: fileURL, to: destinationURL)
             
-            // Add to sound store (this will trigger UI update with animation)
             await MainActor.run {
-                _ = soundStore.addSound(name: "Kayıt \(soundStore.userSounds.count + 1)", fileName: fileName)
+                _ = soundStore.addSound(name: "Recording \(soundStore.userSounds.count + 1)", fileName: fileName)
                 isProcessingRecording = false
             }
             
         } catch {
             await MainActor.run {
                 isProcessingRecording = false
-                showToast(message: "Ses kaydedilemedi")
+                showToast(message: "Could not save recording")
             }
         }
     }
@@ -502,7 +533,7 @@ public struct ContentView: View {
     private func handleRecordingStateChange(_ state: RecordingState) {
         if case .error(let error) = state {
             if case .recordingTooShort = error {
-                showToast(message: "Çok kısa kayıt")
+                showToast(message: "Recording too short")
                 isShowingOverlay = false
             }
         }
@@ -517,26 +548,27 @@ public struct ContentView: View {
     }
     
     private func deleteSound(_ sound: Sound) {
-        do {
-            try soundStore.deleteSound(sound)
-        } catch {
-            showToast(message: "Silinemedi")
-        }
+        soundStore.deleteSound(sound)
     }
     
     private func toggleFavorite(_ sound: Sound) {
         soundStore.toggleFavorite(sound)
         
-        // VoiceOver announcement
-        let message = sound.isFavorite ? "Favorilerden çıkarıldı" : "Favorilere eklendi"
+        #if os(iOS)
+        let message = sound.isFavorite ? "Removed from favorites" : "Added to favorites"
         UIAccessibility.post(notification: .announcement, argument: message)
+        #endif
+    }
+    
+    private func beginRename(_ sound: Sound) {
+        renameText = sound.name
+        renameTarget = sound
     }
     
     private func showToast(message: String) {
         toastMessage = message
         showToast = true
         
-        // Auto-hide after 2 seconds
         DispatchQueue.main.asyncAfter(deadline: .now() + 2) {
             withAnimation {
                 self.showToast = false
@@ -594,8 +626,6 @@ struct TabBarButton: View {
         }
         .buttonStyle(.plain)
         .accessibilityLabel(title)
-        .accessibilityHint(isSelected ? "Seçili" : "Seçmek için dokun")
+        .accessibilityHint(isSelected ? "Selected" : "Tap to select")
     }
 }
-
-// Preview disabled in package mode - use Xcode for live preview

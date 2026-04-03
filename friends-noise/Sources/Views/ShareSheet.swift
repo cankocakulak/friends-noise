@@ -6,6 +6,7 @@
 //
 
 import SwiftUI
+#if os(iOS)
 import UIKit
 
 /// A SwiftUI wrapper for UIActivityViewController
@@ -68,6 +69,8 @@ extension View {
         }
     }
 }
+
+#endif
 
 // MARK: - Share Helper
 

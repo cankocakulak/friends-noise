@@ -7,15 +7,13 @@
 
 import SwiftUI
 
-/// Grid view displaying sound buttons
 struct SoundGridView: View {
     @EnvironmentObject var soundStore: SoundStore
     @StateObject private var audioPlayer = AudioPlayer()
     
-    // Callbacks for parent view
     var onShare: ((Sound) -> Void)?
+    var onRename: ((Sound) -> Void)?
     
-    // Grid layout
     private let columns = [
         GridItem(.flexible(), spacing: 12),
         GridItem(.flexible(), spacing: 12),
@@ -32,7 +30,8 @@ struct SoundGridView: View {
                         onTap: { playSound(sound) },
                         onShare: { onShare?(sound) },
                         onDelete: { deleteSound(sound) },
-                        onToggleFavorite: { toggleFavorite(sound) }
+                        onToggleFavorite: { toggleFavorite(sound) },
+                        onRename: { onRename?(sound) }
                     )
                     .id(sound.id)
                     .transition(.asymmetric(
@@ -47,30 +46,23 @@ struct SoundGridView: View {
         }
     }
     
-    // MARK: - Actions
-    
     private func playSound(_ sound: Sound) {
         audioPlayer.play(sound: sound, store: soundStore)
     }
     
     private func deleteSound(_ sound: Sound) {
-        do {
-            try soundStore.deleteSound(sound)
-        } catch {
-            print("Failed to delete sound: \(error)")
-        }
+        soundStore.deleteSound(sound)
     }
     
     private func toggleFavorite(_ sound: Sound) {
         soundStore.toggleFavorite(sound)
         
-        // VoiceOver announcement
-        let message = sound.isFavorite ? "Favorilerden çıkarıldı" : "Favorilere eklendi"
+        #if os(iOS)
+        let message = sound.isFavorite ? "Removed from favorites" : "Added to favorites"
         UIAccessibility.post(notification: .announcement, argument: message)
+        #endif
     }
 }
-
-// MARK: - Preview
 
 #if DEBUG
 struct SoundGridView_Previews: PreviewProvider {

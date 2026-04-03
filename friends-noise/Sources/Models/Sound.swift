@@ -6,18 +6,18 @@
 //
 
 import Foundation
+import SwiftUI
 
-/// Represents a sound in the soundboard
-struct Sound: Identifiable, Codable, Equatable {
-    let id: UUID
-    var name: String
-    var fileName: String
-    var isFavorite: Bool
-    let isBuiltIn: Bool
-    let createdAt: Date
-    var lastPlayedAt: Date?
+public struct Sound: Identifiable, Codable, Equatable, Sendable {
+    public let id: UUID
+    public var name: String
+    public var fileName: String
+    public var isFavorite: Bool
+    public let isBuiltIn: Bool
+    public let createdAt: Date
+    public var lastPlayedAt: Date?
     
-    init(
+    public init(
         id: UUID = UUID(),
         name: String,
         fileName: String,
@@ -35,13 +35,10 @@ struct Sound: Identifiable, Codable, Equatable {
         self.lastPlayedAt = lastPlayedAt
     }
     
-    /// Computed property to get the full file URL for the sound
-    var fileURL: URL? {
+    public var fileURL: URL? {
         if isBuiltIn {
-            // .process() flattens the Sounds/ subdirectory into the bundle root
             return Bundle.module.url(forResource: fileName, withExtension: "m4a")
         } else {
-            // User recordings are in Documents directory
             let documentsPath = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first
             return documentsPath?.appendingPathComponent(fileName).appendingPathExtension("m4a")
         }
@@ -51,8 +48,7 @@ struct Sound: Identifiable, Codable, Equatable {
 // MARK: - Built-in Sounds Configuration
 
 extension Sound {
-    /// Configuration for all built-in sounds
-    static let builtInSounds: [(name: String, fileName: String)] = [
+    public static let builtInSounds: [(name: String, fileName: String)] = [
         ("Fart", "fart"),
         ("Laugh", "laugh"),
         ("Drum", "drum"),
@@ -65,7 +61,7 @@ extension Sound {
         ("Victory", "victory")
     ]
     
-    var emoji: String {
+    public var emoji: String {
         switch fileName {
         case "fart":        return "💨"
         case "laugh":       return "😂"
@@ -81,7 +77,7 @@ extension Sound {
         }
     }
     
-    var cardColor: Color {
+    public var cardColor: Color {
         switch fileName {
         case "fart":        return Color(.systemGreen).opacity(0.15)
         case "laugh":       return Color(.systemYellow).opacity(0.15)
@@ -97,5 +93,3 @@ extension Sound {
         }
     }
 }
-
-import SwiftUI

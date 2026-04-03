@@ -25,25 +25,25 @@ enum AudioRecorderError: LocalizedError {
     var errorDescription: String? {
         switch self {
         case .permissionDenied:
-            return "Mikrofon izni reddedildi. Ayarlar'dan izin vermeniz gerekiyor."
+            return "Microphone access denied. Please enable it in Settings."
         case .permissionRestricted:
-            return "Mikrofon izni kısıtlanmış. Ebeveyn kontrollerini kontrol edin."
+            return "Microphone access is restricted. Check parental controls."
         case .insufficientStorage:
-            return "Yetersiz depolama alanı. Kayıt başlatılamıyor."
+            return "Not enough storage space to start recording."
         case .recordingInProgress:
-            return "Zaten bir kayıt devam ediyor."
+            return "A recording is already in progress."
         case .noRecordingInProgress:
-            return "Devam eden bir kayıt yok."
+            return "No recording in progress."
         case .recordingTooShort:
-            return "Çok kısa kayıt. En az 0.5 saniye kaydetmelisiniz."
+            return "Recording too short. Record at least 0.5 seconds."
         case .invalidConfiguration:
-            return "Ses kayıt yapılandırması geçersiz."
+            return "Invalid audio recording configuration."
         case .fileSystemError(let error):
-            return "Dosya sistemi hatası: \(error.localizedDescription)"
+            return "File system error: \(error.localizedDescription)"
         case .audioSessionError(let error):
-            return "Ses oturumu hatası: \(error.localizedDescription)"
+            return "Audio session error: \(error.localizedDescription)"
         case .recorderError(let error):
-            return "Kayıt hatası: \(error.localizedDescription)"
+            return "Recording error: \(error.localizedDescription)"
         }
     }
 }
@@ -90,29 +90,15 @@ enum RecordingState: Equatable {
     }
 }
 
-/// Manages audio recording functionality
 @MainActor
 class AudioRecorder: NSObject, ObservableObject {
-    // MARK: - Published Properties
-    
-    /// Current recording state
     @Published private(set) var state: RecordingState = .idle
-    
-    /// Current recording duration in seconds
     @Published private(set) var currentDuration: TimeInterval = 0
-    
-    /// Recording progress (0.0 to 1.0, where 1.0 is maxDuration)
     @Published private(set) var progress: Double = 0
     
-    // MARK: - Constants
-    
-    /// Maximum recording duration in seconds
     static let maxDuration: TimeInterval = 30
-    
-    /// Minimum recording duration in seconds (recordings shorter than this are discarded)
     static let minDuration: TimeInterval = 0.5
     
-    /// Audio format settings
     private let audioSettings: [String: Any] = [
         AVFormatIDKey: Int(kAudioFormatMPEG4AAC),
         AVSampleRateKey: 44100,
@@ -120,21 +106,10 @@ class AudioRecorder: NSObject, ObservableObject {
         AVEncoderAudioQualityKey: AVAudioQuality.high.rawValue
     ]
     
-    // MARK: - Private Properties
-    
-    /// The AVAudioRecorder instance
     private var recorder: AVAudioRecorder?
-    
-    /// Main-run-loop timer subscription (unsafe: cancel from deinit)
     private nonisolated(unsafe) var durationCancellable: AnyCancellable?
-    
-    /// The URL of the current recording
     private var currentRecordingURL: URL?
-    
-    /// Cancellables for Combine
     private var cancellables = Set<AnyCancellable>()
-    
-    // MARK: - Initialization
     
     override init() {
         super.init()
@@ -146,10 +121,7 @@ class AudioRecorder: NSObject, ObservableObject {
         NotificationCenter.default.removeObserver(self)
     }
     
-    // MARK: - Setup
-    
     private func setupNotifications() {
-        // Handle audio session interruptions
         NotificationCenter.default.addObserver(
             self,
             selector: #selector(handleAudioSessionInterruption),
@@ -167,27 +139,20 @@ class AudioRecorder: NSObject, ObservableObject {
         
         switch type {
         case .began:
-            // Recording was interrupted (e.g., phone call)
             Task { @MainActor in
                 _ = try? await stopRecording()
             }
         case .ended:
-            // Interruption ended - could optionally resume here
             break
         @unknown default:
             break
         }
     }
     
-    // MARK: - Permission Management
-    
-    /// Checks the current microphone permission status
     func checkPermission() -> AVAudioSession.RecordPermission {
         return AVAudioSession.sharedInstance().recordPermission
     }
     
-    /// Requests microphone permission from the user
-    /// - Returns: True if permission was granted, false otherwise
     func requestPermission() async -> Bool {
         let session = AVAudioSession.sharedInstance()
         
@@ -210,8 +175,6 @@ class AudioRecorder: NSObject, ObservableObject {
         }
     }
     
-    /// Ensures permission is granted before proceeding
-    /// - Throws: AudioRecorderError if permission is denied or restricted
     private func ensurePermission() async throws {
         let permission = checkPermission()
         
@@ -230,11 +193,6 @@ class AudioRecorder: NSObject, ObservableObject {
         }
     }
     
-    // MARK: - Storage Management
-    
-    /// Checks if there's sufficient storage space for recording
-    /// - Parameter requiredBytes: Minimum bytes required (default: 5MB)
-    /// - Returns: True if sufficient space exists
     private func hasSufficientStorage(requiredBytes: UInt64 = 5 * 1024 * 1024) -> Bool {
         do {
             let fileURL = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first!
@@ -245,27 +203,20 @@ class AudioRecorder: NSObject, ObservableObject {
         } catch {
             print("Failed to check storage: \(error)")
         }
-        return true // Assume sufficient if we can't check
+        return true
     }
     
-    /// Generates a unique filename for the recording
     private func generateRecordingFileName() -> String {
         let timestamp = ISO8601DateFormatter().string(from: Date())
         return "recording_\(timestamp)"
     }
     
-    /// Gets the URL for a new recording file
     private func getRecordingURL(for fileName: String) -> URL {
         let documentsPath = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first!
         return documentsPath.appendingPathComponent(fileName).appendingPathExtension("m4a")
     }
     
-    // MARK: - Recording Control
-    
-    /// Starts a new audio recording
-    /// - Throws: AudioRecorderError if recording cannot start
     func startRecording() async throws {
-        // Check if already recording
         guard state.canStartRecording else {
             if case .recording = state {
                 throw AudioRecorderError.recordingInProgress
@@ -273,10 +224,8 @@ class AudioRecorder: NSObject, ObservableObject {
             return
         }
         
-        // Check permission
         try await ensurePermission()
         
-        // Check storage
         guard hasSufficientStorage() else {
             state = .error(.insufficientStorage)
             throw AudioRecorderError.insufficientStorage
@@ -285,17 +234,14 @@ class AudioRecorder: NSObject, ObservableObject {
         state = .preparing
         
         do {
-            // Configure audio session
             let session = AVAudioSession.sharedInstance()
             try session.setCategory(.playAndRecord, mode: .default, options: [.defaultToSpeaker])
             try session.setActive(true)
             
-            // Create recording file URL
             let fileName = generateRecordingFileName()
             let fileURL = getRecordingURL(for: fileName)
             currentRecordingURL = fileURL
             
-            // Create and configure recorder
             let newRecorder = try AVAudioRecorder(url: fileURL, settings: audioSettings)
             newRecorder.delegate = self
             newRecorder.isMeteringEnabled = true
@@ -306,18 +252,14 @@ class AudioRecorder: NSObject, ObservableObject {
             
             self.recorder = newRecorder
             
-            // Start recording
             guard newRecorder.record() else {
                 throw AudioRecorderError.recorderError(NSError(domain: "AudioRecorder", code: -1))
             }
             
             let startTime = Date()
             state = .recording(startTime: startTime)
-            
-            // Start duration timer
             startDurationTimer()
             
-            // Set up auto-stop at max duration
             Task {
                 try? await Task.sleep(nanoseconds: UInt64(Self.maxDuration * 1_000_000_000))
                 if state.isRecording {
@@ -335,9 +277,6 @@ class AudioRecorder: NSObject, ObservableObject {
         }
     }
     
-    /// Stops the current recording
-    /// - Returns: The URL of the recorded file if successful
-    /// - Throws: AudioRecorderError if no recording is in progress
     func stopRecording() async throws -> URL? {
         guard case .recording = state else {
             throw AudioRecorderError.noRecordingInProgress
@@ -351,9 +290,7 @@ class AudioRecorder: NSObject, ObservableObject {
             throw AudioRecorderError.noRecordingInProgress
         }
         
-        // Capture duration BEFORE stopping (stop resets currentTime to 0)
         let duration = recorder.currentTime
-        
         recorder.stop()
         
         do {
@@ -365,7 +302,6 @@ class AudioRecorder: NSObject, ObservableObject {
         print("[AudioRecorder] stopped, duration=\(duration)s")
         
         guard duration >= Self.minDuration else {
-            // Delete the file if too short
             try? FileManager.default.removeItem(at: fileURL)
             state = .error(.recordingTooShort)
             self.recorder = nil
@@ -374,9 +310,7 @@ class AudioRecorder: NSObject, ObservableObject {
         }
         
         state = .processing
-        
-        // Small delay to ensure file is written
-        try? await Task.sleep(nanoseconds: 100_000_000) // 0.1 seconds
+        try? await Task.sleep(nanoseconds: 100_000_000)
         
         state = .idle
         self.recorder = nil
@@ -387,19 +321,16 @@ class AudioRecorder: NSObject, ObservableObject {
         return fileURL
     }
     
-    /// Cancels the current recording without saving
     func cancelRecording() {
         guard state.isRecording else { return }
         
         stopDurationTimer()
         recorder?.stop()
         
-        // Delete the partial recording
         if let fileURL = currentRecordingURL {
             try? FileManager.default.removeItem(at: fileURL)
         }
         
-        // Deactivate audio session
         try? AVAudioSession.sharedInstance().setActive(false)
         
         recorder = nil
@@ -408,8 +339,6 @@ class AudioRecorder: NSObject, ObservableObject {
         progress = 0
         state = .idle
     }
-    
-    // MARK: - Timer Management
     
     private func startDurationTimer() {
         durationCancellable?.cancel()
@@ -432,7 +361,6 @@ class AudioRecorder: NSObject, ObservableObject {
         currentDuration = Date().timeIntervalSince(startTime)
         progress = min(currentDuration / Self.maxDuration, 1.0)
         
-        // Auto-stop if max duration reached
         if currentDuration >= Self.maxDuration {
             Task {
                 _ = try? await stopRecording()
@@ -440,22 +368,16 @@ class AudioRecorder: NSObject, ObservableObject {
         }
     }
     
-    // MARK: - Formatting
-    
-    /// Formats duration as MM:SS string
     static func formatDuration(_ duration: TimeInterval) -> String {
         let minutes = Int(duration) / 60
         let seconds = Int(duration) % 60
         return String(format: "%02d:%02d", minutes, seconds)
     }
     
-    /// Current formatted duration string
     var formattedDuration: String {
         return Self.formatDuration(currentDuration)
     }
 }
-
-// MARK: - AVAudioRecorderDelegate
 
 extension AudioRecorder: AVAudioRecorderDelegate {
     nonisolated func audioRecorderDidFinishRecording(_ recorder: AVAudioRecorder, successfully flag: Bool) {

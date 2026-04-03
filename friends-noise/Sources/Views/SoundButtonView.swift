@@ -12,9 +12,9 @@ struct SoundButtonView: View {
     let onShare: () -> Void
     let onDelete: () -> Void
     let onToggleFavorite: () -> Void
+    let onRename: () -> Void
     
     @State private var isPressed = false
-    @State private var showContextMenu = false
     @State private var showDeleteConfirmation = false
     
     var body: some View {
@@ -22,6 +22,10 @@ struct SoundButtonView: View {
             withAnimation(.spring(response: 0.25, dampingFraction: 0.6)) {
                 isPressed = true
             }
+            #if os(iOS)
+            let impactFeedback = UIImpactFeedbackGenerator(style: .medium)
+            impactFeedback.impactOccurred()
+            #endif
             onTap()
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) {
                 withAnimation { isPressed = false }
@@ -61,29 +65,30 @@ struct SoundButtonView: View {
         .contentShape(RoundedRectangle(cornerRadius: 16))
         .contextMenu {
             Button { onToggleFavorite() } label: {
-                Label(sound.isFavorite ? "Favorilerden Çıkar" : "Favorilere Ekle",
+                Label(sound.isFavorite ? "Remove from Favorites" : "Add to Favorites",
                       systemImage: sound.isFavorite ? "heart.slash" : "heart")
             }
-            Button { onShare() } label: {
-                Label("Paylaş", systemImage: "square.and.arrow.up")
+            Button { onRename() } label: {
+                Label("Rename", systemImage: "pencil")
             }
-            if !sound.isBuiltIn {
-                Divider()
-                Button(role: .destructive) {
-                    showDeleteConfirmation = true
-                } label: {
-                    Label("Sil", systemImage: "trash")
-                }
+            Button { onShare() } label: {
+                Label("Share", systemImage: "square.and.arrow.up")
+            }
+            Divider()
+            Button(role: .destructive) {
+                showDeleteConfirmation = true
+            } label: {
+                Label("Delete", systemImage: "trash")
             }
         }
-        .alert("Bu sesi silmek istediğine emin misin?", isPresented: $showDeleteConfirmation) {
-            Button("İptal", role: .cancel) {}
-            Button("Sil", role: .destructive, action: onDelete)
+        .alert("Delete this sound?", isPresented: $showDeleteConfirmation) {
+            Button("Cancel", role: .cancel) {}
+            Button("Delete", role: .destructive, action: onDelete)
         } message: {
-            Text("\(sound.name) kalıcı olarak silinecek.")
+            Text("\(sound.name) will be permanently deleted.")
         }
         .accessibilityLabel(sound.name)
-        .accessibilityHint(isPlaying ? "Çalıyor" : "Çalmak için dokun")
+        .accessibilityHint(isPlaying ? "Playing" : "Tap to play")
     }
 }
 
@@ -94,17 +99,17 @@ struct SoundButtonView_Previews: PreviewProvider {
             SoundButtonView(
                 sound: Sound(name: "Fart", fileName: "fart", isBuiltIn: true),
                 isPlaying: false,
-                onTap: {}, onShare: {}, onDelete: {}, onToggleFavorite: {}
+                onTap: {}, onShare: {}, onDelete: {}, onToggleFavorite: {}, onRename: {}
             )
             SoundButtonView(
                 sound: Sound(name: "Laugh", fileName: "laugh", isBuiltIn: true),
                 isPlaying: true,
-                onTap: {}, onShare: {}, onDelete: {}, onToggleFavorite: {}
+                onTap: {}, onShare: {}, onDelete: {}, onToggleFavorite: {}, onRename: {}
             )
             SoundButtonView(
                 sound: Sound(name: "Air Horn", fileName: "air_horn", isBuiltIn: true),
                 isPlaying: false,
-                onTap: {}, onShare: {}, onDelete: {}, onToggleFavorite: {}
+                onTap: {}, onShare: {}, onDelete: {}, onToggleFavorite: {}, onRename: {}
             )
         }
         .padding()
