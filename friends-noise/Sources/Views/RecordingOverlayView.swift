@@ -120,10 +120,11 @@ struct RecordingOverlayView: View {
     
     /// Instruction text at bottom
     private var instructionText: some View {
-        Text("Bırakarak Durdur")
-            .font(.system(size: 20, weight: .medium))
+        Text("Durdurmak için kayıt butonuna tekrar dokun")
+            .font(.system(size: 17, weight: .medium))
             .foregroundColor(.white.opacity(0.8))
-            .accessibilityLabel("Kaydı durdurmak için basılı tutup bırakın")
+            .multilineTextAlignment(.center)
+            .padding(.horizontal, 32)
     }
 }
 
@@ -176,16 +177,8 @@ struct RecordingOverlayView_Previews: PreviewProvider {
     static var previews: some View {
         let recorder = AudioRecorder()
         
-        Group {
-            // Preview with recording state
-            RecordingOverlayView(audioRecorder: recorder)
-                .previewDisplayName("Recording State")
-            
-            // Preview with reduce motion
-            RecordingOverlayView(audioRecorder: recorder)
-                .environment(\.accessibilityReduceMotion, true)
-                .previewDisplayName("Reduce Motion")
-        }
+        RecordingOverlayView(audioRecorder: recorder)
+            .previewDisplayName("Recording State")
     }
 }
 #endif

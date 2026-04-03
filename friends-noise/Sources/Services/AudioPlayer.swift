@@ -32,7 +32,7 @@ enum AudioPlayerError: LocalizedError {
 
 /// Manages audio playback with low latency
 @MainActor
-class AudioPlayer: ObservableObject {
+class AudioPlayer: NSObject, ObservableObject {
     // MARK: - Published Properties
     
     /// ID of the currently playing sound, nil if not playing
@@ -60,13 +60,13 @@ class AudioPlayer: ObservableObject {
     
     // MARK: - Initialization
     
-    init() {
+    override init() {
+        super.init()
         setupAudioSession()
         setupNotifications()
     }
     
     deinit {
-        stop()
         NotificationCenter.default.removeObserver(self)
     }
     
@@ -142,45 +142,56 @@ class AudioPlayer: ObservableObject {
     ///   - sound: The sound to play
     ///   - store: The SoundStore to update last played timestamp
     func play(sound: Sound, store: SoundStore) {
-        // Stop any currently playing sound
         if currentlyPlayingSoundId != nil {
             stop()
         }
         
         guard let fileURL = sound.fileURL else {
+            print("[AudioPlayer] ERROR: fileURL is nil for '\(sound.fileName)' (isBuiltIn: \(sound.isBuiltIn))")
             error = .fileNotFound
             showToast("Ses çalınamadı")
             return
         }
         
+        let exists = FileManager.default.fileExists(atPath: fileURL.path)
+        let size = (try? FileManager.default.attributesOfItem(atPath: fileURL.path)[.size] as? Int) ?? -1
+        print("[AudioPlayer] Playing '\(sound.name)' url=\(fileURL.lastPathComponent) exists=\(exists) size=\(size)")
+        
+        guard exists, size > 0 else {
+            print("[AudioPlayer] ERROR: file missing or empty")
+            error = .fileNotFound
+            showToast("Ses dosyası bulunamadı")
+            return
+        }
+        
         do {
-            // Ensure audio session is active
+            try audioSession.setCategory(.playback, mode: .default, options: [.mixWithOthers])
             try audioSession.setActive(true)
             
-            // Create and configure player
             let newPlayer = try AVAudioPlayer(contentsOf: fileURL)
             newPlayer.delegate = self
             newPlayer.prepareToPlay()
+            newPlayer.volume = 1.0
             
-            // Start playback
             guard newPlayer.play() else {
+                print("[AudioPlayer] ERROR: play() returned false")
                 error = .playbackFailed(NSError(domain: "AudioPlayer", code: -1))
                 showToast("Ses çalınamadı")
                 return
             }
+            
+            print("[AudioPlayer] OK: playing duration=\(newPlayer.duration)s")
             
             self.player = newPlayer
             self.currentlyPlayingSoundId = sound.id
             self.isPlaying = true
             self.error = nil
             
-            // Update last played timestamp
             store.markAsPlayed(sound)
-            
-            // Update recent sounds (handled by store)
             RecentSoundsManager.shared.addSound(sound)
             
         } catch {
+            print("[AudioPlayer] ERROR: \(error)")
             self.error = .playbackFailed(error)
             showToast("Ses çalınamadı")
         }

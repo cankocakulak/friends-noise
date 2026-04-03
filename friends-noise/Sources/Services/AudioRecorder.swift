@@ -92,7 +92,7 @@ enum RecordingState: Equatable {
 
 /// Manages audio recording functionality
 @MainActor
-class AudioRecorder: ObservableObject {
+class AudioRecorder: NSObject, ObservableObject {
     // MARK: - Published Properties
     
     /// Current recording state
@@ -125,8 +125,8 @@ class AudioRecorder: ObservableObject {
     /// The AVAudioRecorder instance
     private var recorder: AVAudioRecorder?
     
-    /// Timer for updating recording duration
-    private var timer: Timer?
+    /// Main-run-loop timer subscription (unsafe: cancel from deinit)
+    private nonisolated(unsafe) var durationCancellable: AnyCancellable?
     
     /// The URL of the current recording
     private var currentRecordingURL: URL?
@@ -136,12 +136,13 @@ class AudioRecorder: ObservableObject {
     
     // MARK: - Initialization
     
-    init() {
+    override init() {
+        super.init()
         setupNotifications()
     }
     
     deinit {
-        timer?.invalidate()
+        durationCancellable?.cancel()
         NotificationCenter.default.removeObserver(self)
     }
     
@@ -197,7 +198,11 @@ class AudioRecorder: ObservableObject {
             return false
         case .undetermined:
             state = .requestingPermission
-            let granted = await session.requestRecordPermission()
+            let granted = await withCheckedContinuation { (continuation: CheckedContinuation<Bool, Never>) in
+                session.requestRecordPermission { granted in
+                    continuation.resume(returning: granted)
+                }
+            }
             state = .idle
             return granted
         @unknown default:
@@ -346,18 +351,19 @@ class AudioRecorder: ObservableObject {
             throw AudioRecorderError.noRecordingInProgress
         }
         
-        // Stop the recorder
+        // Capture duration BEFORE stopping (stop resets currentTime to 0)
+        let duration = recorder.currentTime
+        
         recorder.stop()
         
-        // Deactivate audio session
         do {
             try AVAudioSession.sharedInstance().setActive(false)
         } catch {
             print("Failed to deactivate audio session: \(error)")
         }
         
-        // Check minimum duration
-        let duration = recorder.currentTime
+        print("[AudioRecorder] stopped, duration=\(duration)s")
+        
         guard duration >= Self.minDuration else {
             // Delete the file if too short
             try? FileManager.default.removeItem(at: fileURL)
@@ -406,18 +412,18 @@ class AudioRecorder: ObservableObject {
     // MARK: - Timer Management
     
     private func startDurationTimer() {
-        timer?.invalidate()
-        timer = Timer.scheduledTimer(withTimeInterval: 0.1, repeats: true) { [weak self] _ in
-            guard let self = self else { return }
-            Task { @MainActor in
-                self.updateDuration()
+        durationCancellable?.cancel()
+        durationCancellable = Timer.publish(every: 0.1, on: .main, in: .common)
+            .autoconnect()
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] _ in
+                self?.updateDuration()
             }
-        }
     }
     
     private func stopDurationTimer() {
-        timer?.invalidate()
-        timer = nil
+        durationCancellable?.cancel()
+        durationCancellable = nil
     }
     
     private func updateDuration() {

@@ -1,4 +1,4 @@
-// swift-tools-version:5.9
+// swift-tools-version: 5.9
 import PackageDescription
 
 let package = Package(
@@ -10,7 +10,7 @@ let package = Package(
         .library(
             name: "friends-noise",
             targets: ["friends-noise"]
-        ),
+        )
     ],
     dependencies: [],
     targets: [
@@ -29,6 +29,6 @@ let package = Package(
             path: "friends-noise",
             exclude: [],
             sources: ["Tests"]
-        ),
+        )
     ]
 )

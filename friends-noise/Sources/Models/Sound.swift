@@ -38,8 +38,8 @@ struct Sound: Identifiable, Codable, Equatable {
     /// Computed property to get the full file URL for the sound
     var fileURL: URL? {
         if isBuiltIn {
-            // Built-in sounds are in the app bundle
-            return Bundle.main.url(forResource: fileName, withExtension: "m4a", subdirectory: "Sounds")
+            // .process() flattens the Sounds/ subdirectory into the bundle root
+            return Bundle.module.url(forResource: fileName, withExtension: "m4a")
         } else {
             // User recordings are in Documents directory
             let documentsPath = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first
@@ -64,4 +64,38 @@ extension Sound {
         ("Sad Trombone", "sad_trombone"),
         ("Victory", "victory")
     ]
+    
+    var emoji: String {
+        switch fileName {
+        case "fart":        return "💨"
+        case "laugh":       return "😂"
+        case "drum":        return "🥁"
+        case "fail_buzzer": return "❌"
+        case "air_horn":    return "📯"
+        case "applause":    return "👏"
+        case "crickets":    return "🦗"
+        case "rimshot":     return "🪘"
+        case "sad_trombone": return "😢"
+        case "victory":     return "🏆"
+        default:            return "🎙️"
+        }
+    }
+    
+    var cardColor: Color {
+        switch fileName {
+        case "fart":        return Color(.systemGreen).opacity(0.15)
+        case "laugh":       return Color(.systemYellow).opacity(0.15)
+        case "drum":        return Color(.systemOrange).opacity(0.15)
+        case "fail_buzzer": return Color(.systemRed).opacity(0.15)
+        case "air_horn":    return Color(.systemPurple).opacity(0.15)
+        case "applause":    return Color(.systemBlue).opacity(0.15)
+        case "crickets":    return Color(.systemMint).opacity(0.15)
+        case "rimshot":     return Color(.systemBrown).opacity(0.15)
+        case "sad_trombone": return Color(.systemIndigo).opacity(0.15)
+        case "victory":     return Color(.systemYellow).opacity(0.2)
+        default:            return Color(.secondarySystemBackground)
+        }
+    }
 }
+
+import SwiftUI

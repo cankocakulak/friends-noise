@@ -14,8 +14,10 @@ enum TabSelection: Hashable {
     case recent
 }
 
-struct ContentView: View {
+public struct ContentView: View {
     @EnvironmentObject var soundStore: SoundStore
+    
+    public init() {}
     @StateObject private var audioRecorder = AudioRecorder()
     @StateObject private var audioPlayer = AudioPlayer()
     @StateObject private var shareHelper = ShareHelper()
@@ -33,7 +35,7 @@ struct ContentView: View {
         GridItem(.flexible(), spacing: 12)
     ]
     
-    var body: some View {
+    public var body: some View {
         ZStack {
             // Main content with tab bar
             VStack(spacing: 0) {
@@ -49,6 +51,11 @@ struct ContentView: View {
             if audioRecorder.state.isRecording || isShowingOverlay {
                 RecordingOverlayView(audioRecorder: audioRecorder)
                     .transition(.opacity.animation(.easeInOut(duration: 0.2)))
+                    .onTapGesture {
+                        if audioRecorder.state.isRecording {
+                            stopRecording()
+                        }
+                    }
             }
             
             // Processing overlay
@@ -343,42 +350,27 @@ struct ContentView: View {
         HStack(spacing: 16) {
             Spacer()
             
-            // Record button
-            Button(action: {}) {
-                ZStack {
-                    Circle()
-                        .fill(Color.red)
-                        .frame(width: 72, height: 72)
-                    
-                    Image(systemName: "mic.fill")
-                        .font(.system(size: 28))
-                        .foregroundColor(.white)
+            ZStack {
+                Circle()
+                    .fill(audioRecorder.state.isRecording ? Color.red.opacity(0.3) : Color.red)
+                    .frame(width: 72, height: 72)
+                
+                Image(systemName: audioRecorder.state.isRecording ? "stop.fill" : "mic.fill")
+                    .font(.system(size: 28))
+                    .foregroundColor(.white)
+            }
+            .scaleEffect(audioRecorder.state.isRecording ? 1.1 : 1.0)
+            .animation(.easeInOut(duration: 0.6).repeatForever(autoreverses: true), value: audioRecorder.state.isRecording)
+            .onTapGesture {
+                if audioRecorder.state.isRecording {
+                    stopRecording()
+                } else if !isProcessingRecording {
+                    isShowingOverlay = true
+                    startRecording()
                 }
             }
-            .buttonStyle(.plain)
-            .disabled(audioRecorder.state.isRecording || isProcessingRecording)
-            .gesture(
-                LongPressGesture(minimumDuration: 0.1)
-                    .onChanged { _ in
-                        if !audioRecorder.state.isRecording && !isProcessingRecording {
-                            isShowingOverlay = true
-                            startRecording()
-                        }
-                    }
-                    .onEnded { _ in
-                        stopRecording()
-                    }
-            )
-            .simultaneousGesture(
-                DragGesture(minimumDistance: 0)
-                    .onEnded { _ in
-                        if audioRecorder.state.isRecording {
-                            stopRecording()
-                        }
-                    }
-            )
             .accessibilityLabel("Ses kaydet")
-            .accessibilityHint("Kayıt başlatmak için basılı tutun, bırakarak durdurun")
+            .accessibilityHint(audioRecorder.state.isRecording ? "Kaydı durdurmak için dokun" : "Kayıt başlatmak için dokun")
             
             Spacer()
         }
@@ -426,14 +418,15 @@ struct ContentView: View {
     // MARK: - Actions
     
     private func startRecording() {
+        print("[Recording] startRecording called, state=\(audioRecorder.state)")
         Task {
             do {
                 try await audioRecorder.startRecording()
+                print("[Recording] recording started OK")
             } catch AudioRecorderError.recordingTooShort {
-                // Will be handled in state change
                 isShowingOverlay = false
             } catch {
-                print("Failed to start recording: \(error)")
+                print("[Recording] start error: \(error)")
                 showToast(message: error.localizedDescription)
                 isShowingOverlay = false
             }

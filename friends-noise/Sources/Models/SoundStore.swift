@@ -9,17 +9,14 @@ import Foundation
 import Combine
 
 @MainActor
-class SoundStore: ObservableObject {
+public class SoundStore: ObservableObject {
     /// Published array of all sounds
     @Published private(set) var sounds: [Sound] = []
-    
-    /// Key for tracking whether built-in sounds have been imported
-    private static let hasImportedBuiltInSoundsKey = "hasImportedBuiltInSounds"
     
     /// Key for storing sounds in UserDefaults
     private static let soundsKey = "soundStore.sounds"
     
-    init() {
+    public init() {
         // Load existing sounds from persistence
         loadSounds()
         
@@ -58,29 +55,19 @@ class SoundStore: ObservableObject {
     
     /// Checks if built-in sounds need to be imported and performs the import
     private func importBuiltInSoundsIfNeeded() {
-        let defaults = UserDefaults.standard
+        let existingBuiltInFileNames = Set(sounds.filter(\.isBuiltIn).map(\.fileName))
+        var changed = false
         
-        // Only import on first launch
-        guard !defaults.bool(forKey: Self.hasImportedBuiltInSoundsKey) else {
-            return
-        }
-        
-        // Import each built-in sound
-        var newSounds = sounds
         for (name, fileName) in Sound.builtInSounds {
-            let sound = Sound(
-                name: name,
-                fileName: fileName,
-                isBuiltIn: true
-            )
-            newSounds.append(sound)
+            guard !existingBuiltInFileNames.contains(fileName) else { continue }
+            let sound = Sound(name: name, fileName: fileName, isBuiltIn: true)
+            sounds.append(sound)
+            changed = true
         }
         
-        sounds = newSounds
-        saveSounds()
-        
-        // Mark as imported
-        defaults.set(true, forKey: Self.hasImportedBuiltInSoundsKey)
+        if changed {
+            saveSounds()
+        }
     }
     
     // MARK: - Queries
@@ -160,7 +147,6 @@ class SoundStore: ObservableObject {
     /// Resets the store (for testing)
     func reset() {
         UserDefaults.standard.removeObject(forKey: Self.soundsKey)
-        UserDefaults.standard.removeObject(forKey: Self.hasImportedBuiltInSoundsKey)
         sounds = []
         importBuiltInSoundsIfNeeded()
     }
