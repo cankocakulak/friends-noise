@@ -33,10 +33,10 @@ The app also ships with ten built-in reaction sounds such as air horn, laugh, ap
 Verified from a real simulator launch through the wrapper app in `/Users/mcan/FriendsNoise`:
 
 - The main screen is very simple and clean: title, sound count, centered red record button, 3-column grid, and bottom tabs.
-- I captured deterministic English screenshot-mode states for `All`, `Favorites`, and `Recent` to support App Store asset production.
+- I captured deterministic English screenshot-mode states for `All`, `Recording`, `Playback`, `Favorites`, `Recent`, and `Share` to support App Store asset production.
 - Sound tiles currently present emoji/label cards only. Visible share/favorite corner icons are not shown on the main cards in the live screen.
 - Built-in sounds confirmed on the grid include `Victory`, `Sad Trombone`, `Rimshot`, `Crickets`, `Applause`, `Air Horn`, `Fail Buzzer`, `Drum`, `Laugh`, and `Fart`.
-- The seeded marketing capture set currently renders 11 total sounds, 5 favorites, and 4 recents.
+- The seeded marketing capture set currently renders 11 total sounds, 5 favorites, 4 recents, a recording overlay state, a highlighted playback state, and a real iOS share sheet state.
 
 ## Submission Gaps / Risks
 
@@ -46,7 +46,7 @@ Verified from a real simulator launch through the wrapper app in `/Users/mcan/Fr
 4. The asset catalog contains only an App Icon placeholder manifest; there is no final 1024x1024 App Store icon file in the repository.
 5. No support URL, marketing URL, or hosted privacy policy URL exists in the workspace.
 6. Privacy Nutrition Labels cannot be finalized until you confirm there are no hidden SDKs or runtime data collection paths outside this repository.
-7. Real App Store screenshots are now available from the simulator, but they cover only the browsing states so far (`All`, `Favorites`, `Recent`). Recording/share flow still needs real captures if you want a full 5-6 image product page without any design-only frames.
+7. The real screenshot set is now broad enough for a 6-image App Store page, but if you want even stronger merchandising later, the next meaningful additions would be a rename flow or a post-record-save confirmation state.
 
 ## Recommendation
 

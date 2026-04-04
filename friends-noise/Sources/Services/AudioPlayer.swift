@@ -44,6 +44,7 @@ class AudioPlayer: NSObject, ObservableObject {
         super.init()
         setupAudioSession()
         setupNotifications()
+        configureScreenshotScenarioIfNeeded()
     }
     
     deinit {
@@ -73,6 +74,19 @@ class AudioPlayer: NSObject, ObservableObject {
             name: AVAudioSession.routeChangeNotification,
             object: nil
         )
+    }
+
+    private func configureScreenshotScenarioIfNeeded() {
+        guard ProcessInfo.processInfo.environment[SharedConstants.screenshotModeEnvKey] == "1" else {
+            return
+        }
+
+        guard ProcessInfo.processInfo.environment[SharedConstants.screenshotScenarioEnvKey]?.lowercased() == "playback" else {
+            return
+        }
+
+        currentlyPlayingSoundId = UUID(uuidString: "11111111-1111-1111-1111-111111111111")
+        isPlaying = true
     }
     
     @objc private func handleAudioSessionInterruption(_ notification: Notification) {

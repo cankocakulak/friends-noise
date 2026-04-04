@@ -80,6 +80,7 @@ public struct ContentView: View {
         .onAppear {
             if ProcessInfo.processInfo.environment[SharedConstants.screenshotModeEnvKey] == "1" {
                 selectedTab = Self.initialTabSelection()
+                presentScreenshotScenarioIfNeeded()
             }
         }
         .onReceive(NotificationCenter.default.publisher(for: .showToast)) { notification in
@@ -431,6 +432,22 @@ public struct ContentView: View {
             .padding(.horizontal, 16)
             .padding(.vertical, 12)
             .animation(.spring(response: 0.3, dampingFraction: 0.7), value: sounds.count)
+        }
+    }
+
+    private func presentScreenshotScenarioIfNeeded() {
+        guard let scenario = ProcessInfo.processInfo.environment[SharedConstants.screenshotScenarioEnvKey]?.lowercased() else {
+            return
+        }
+
+        guard scenario == "share" else { return }
+
+        guard let shareTarget = soundStore.allSounds.first(where: { $0.fileName == "victory" }) else {
+            return
+        }
+
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
+            shareHelper.share(sound: shareTarget)
         }
     }
     

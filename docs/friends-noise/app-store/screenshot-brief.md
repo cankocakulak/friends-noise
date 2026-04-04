@@ -5,10 +5,31 @@
 Use the real simulator captures below as the App Store source set:
 
 - `assets/export/real-main-all.png`
+- `assets/export/real-recording.png`
+- `assets/export/real-playback.png`
 - `assets/export/real-favorites.png`
 - `assets/export/real-recent.png`
+- `assets/export/real-share.png`
 
 Do not use the older `screenshot-01.png` to `screenshot-06.png` mockups as final submission assets.
+
+Generated submission-ready compositions now live in `assets/final/`:
+
+- `final-01-built-in.png`
+- `final-02-recording.png`
+- `final-03-playback.png`
+- `final-04-favorites.png`
+- `final-05-recent.png`
+- `final-06-share.png`
+
+iPad submission-ready compositions now live in `assets/ipad/final/`:
+
+- `ipad-final-01-built-in.png`
+- `ipad-final-02-recording.png`
+- `ipad-final-03-playback.png`
+- `ipad-final-04-favorites.png`
+- `ipad-final-05-recent.png`
+- `ipad-final-06-share.png`
 
 ## Visual Direction
 
@@ -40,10 +61,12 @@ Based on the real simulator screen from the wrapper app and the refreshed seeded
 ### 2. Recording Flow
 - Headline: `Record a moment. Make it a button.`
 - Subhead: `Turn inside jokes, voice clips, and live reactions into playable sound tiles.`
+- Base image: `real-recording.png`
 
 ### 3. Instant Playback
 - Headline: `Tap once for perfect timing`
 - Subhead: `Fast playback keeps the joke, punchline, or reaction right on cue.`
+- Base image: `real-playback.png`
 
 ### 4. Favorites
 - Headline: `Keep your best bits close`
@@ -58,6 +81,7 @@ Based on the real simulator screen from the wrapper app and the refreshed seeded
 ### 6. Sharing
 - Headline: `Send the clip. Keep the chaos going.`
 - Subhead: `Share audio through the iOS share sheet whenever a sound deserves an audience.`
+- Base image: `real-share.png`
 
 ## Important Accuracy Note
 

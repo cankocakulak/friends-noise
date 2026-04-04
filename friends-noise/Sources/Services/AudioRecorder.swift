@@ -114,6 +114,7 @@ class AudioRecorder: NSObject, ObservableObject {
     override init() {
         super.init()
         setupNotifications()
+        configureScreenshotScenarioIfNeeded()
     }
     
     deinit {
@@ -128,6 +129,21 @@ class AudioRecorder: NSObject, ObservableObject {
             name: AVAudioSession.interruptionNotification,
             object: nil
         )
+    }
+
+    private func configureScreenshotScenarioIfNeeded() {
+        guard ProcessInfo.processInfo.environment[SharedConstants.screenshotModeEnvKey] == "1" else {
+            return
+        }
+
+        guard ProcessInfo.processInfo.environment[SharedConstants.screenshotScenarioEnvKey]?.lowercased() == "recording" else {
+            return
+        }
+
+        let simulatedDuration: TimeInterval = 12
+        currentDuration = simulatedDuration
+        progress = simulatedDuration / Self.maxDuration
+        state = .recording(startTime: Date().addingTimeInterval(-simulatedDuration))
     }
     
     @objc private func handleAudioSessionInterruption(_ notification: Notification) {
