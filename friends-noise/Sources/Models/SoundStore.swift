@@ -40,6 +40,7 @@ public class SoundStore: ObservableObject {
 
         migrateToSharedDefaultsIfNeeded()
         loadSounds()
+        syncBuiltInSoundMetadata()
         importBuiltInSoundsIfNeeded()
     }
     
@@ -94,6 +95,22 @@ public class SoundStore: ObservableObject {
             changed = true
         }
         
+        if changed {
+            saveSounds()
+        }
+    }
+
+    private func syncBuiltInSoundMetadata() {
+        var changed = false
+        let namesByFileName = Dictionary(uniqueKeysWithValues: Sound.builtInSounds.map { ($0.fileName, $0.name) })
+
+        for index in sounds.indices where sounds[index].isBuiltIn {
+            guard let updatedName = namesByFileName[sounds[index].fileName] else { continue }
+            guard sounds[index].name != updatedName else { continue }
+            sounds[index].name = updatedName
+            changed = true
+        }
+
         if changed {
             saveSounds()
         }
@@ -171,15 +188,15 @@ public class SoundStore: ObservableObject {
         let entries: [(UUID, String, String, Bool, Bool, TimeInterval, TimeInterval?)] = [
             (Self.screenshotSoundIDs[0], "Inside Joke", "recording_screenshot", true, false, 10, 30),
             (Self.screenshotSoundIDs[1], "Victory", "victory", true, true, 20, 60),
-            (Self.screenshotSoundIDs[2], "Sad Trombone", "sad_trombone", false, true, 30, 120),
-            (Self.screenshotSoundIDs[3], "Rimshot", "rimshot", false, true, 40, 180),
-            (Self.screenshotSoundIDs[4], "Crickets", "crickets", false, true, 50, 240),
+            (Self.screenshotSoundIDs[2], "Trombone", "sad_trombone", false, true, 30, 120),
+            (Self.screenshotSoundIDs[3], "No No No", "rimshot", false, true, 40, 180),
+            (Self.screenshotSoundIDs[4], "Gasp", "crickets", false, true, 50, 240),
             (Self.screenshotSoundIDs[5], "Applause", "applause", true, true, 60, 300),
-            (Self.screenshotSoundIDs[6], "Air Horn", "air_horn", true, true, 70, 360),
-            (Self.screenshotSoundIDs[7], "Fail Buzzer", "fail_buzzer", false, true, 80, 420),
-            (Self.screenshotSoundIDs[8], "Drum", "drum", false, true, 90, nil),
-            (Self.screenshotSoundIDs[9], "Laugh", "laugh", true, true, 100, nil),
-            (Self.screenshotSoundIDs[10], "Fart", "fart", false, true, 110, nil),
+            (Self.screenshotSoundIDs[6], "Cheer", "air_horn", true, true, 70, 360),
+            (Self.screenshotSoundIDs[7], "Fail", "fail_buzzer", false, true, 80, 420),
+            (Self.screenshotSoundIDs[8], "Whoosh", "drum", false, true, 90, nil),
+            (Self.screenshotSoundIDs[9], "Crowd Laugh", "laugh", true, true, 100, nil),
+            (Self.screenshotSoundIDs[10], "Giggle", "fart", false, true, 110, nil),
         ]
 
         sounds = entries.map { id, name, fileName, isFavorite, isBuiltIn, createdAgo, playedAgo in

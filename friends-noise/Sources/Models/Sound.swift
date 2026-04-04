@@ -49,29 +49,29 @@ public struct Sound: Identifiable, Codable, Equatable, Sendable {
 
 extension Sound {
     public static let builtInSounds: [(name: String, fileName: String)] = [
-        ("Fart", "fart"),
-        ("Laugh", "laugh"),
-        ("Drum", "drum"),
-        ("Fail Buzzer", "fail_buzzer"),
-        ("Air Horn", "air_horn"),
+        ("Giggle", "fart"),
+        ("Crowd Laugh", "laugh"),
+        ("Whoosh", "drum"),
+        ("Fail", "fail_buzzer"),
+        ("Cheer", "air_horn"),
         ("Applause", "applause"),
-        ("Crickets", "crickets"),
-        ("Rimshot", "rimshot"),
-        ("Sad Trombone", "sad_trombone"),
+        ("Gasp", "crickets"),
+        ("No No No", "rimshot"),
+        ("Trombone", "sad_trombone"),
         ("Victory", "victory")
     ]
     
     public var emoji: String {
         switch fileName {
-        case "fart":        return "💨"
+        case "fart":        return "🤭"
         case "laugh":       return "😂"
-        case "drum":        return "🥁"
+        case "drum":        return "💨"
         case "fail_buzzer": return "❌"
-        case "air_horn":    return "📯"
+        case "air_horn":    return "🙌"
         case "applause":    return "👏"
-        case "crickets":    return "🦗"
-        case "rimshot":     return "🪘"
-        case "sad_trombone": return "😢"
+        case "crickets":    return "😮"
+        case "rimshot":     return "🙅"
+        case "sad_trombone": return "🎺"
         case "victory":     return "🏆"
         default:            return "🎙️"
         }
@@ -79,15 +79,15 @@ extension Sound {
     
     public var cardColor: Color {
         switch fileName {
-        case "fart":        return Color(.systemGreen).opacity(0.15)
+        case "fart":        return Color(.systemPink).opacity(0.15)
         case "laugh":       return Color(.systemYellow).opacity(0.15)
-        case "drum":        return Color(.systemOrange).opacity(0.15)
+        case "drum":        return Color(.systemTeal).opacity(0.15)
         case "fail_buzzer": return Color(.systemRed).opacity(0.15)
-        case "air_horn":    return Color(.systemPurple).opacity(0.15)
+        case "air_horn":    return Color(.systemGreen).opacity(0.15)
         case "applause":    return Color(.systemBlue).opacity(0.15)
-        case "crickets":    return Color(.systemMint).opacity(0.15)
-        case "rimshot":     return Color(.systemBrown).opacity(0.15)
-        case "sad_trombone": return Color(.systemIndigo).opacity(0.15)
+        case "crickets":    return Color(.systemOrange).opacity(0.15)
+        case "rimshot":     return Color(.systemIndigo).opacity(0.15)
+        case "sad_trombone": return Color(.systemBrown).opacity(0.15)
         case "victory":     return Color(.systemYellow).opacity(0.2)
         default:            return Color(.secondarySystemBackground)
         }
